@@ -164,6 +164,7 @@ class OverviewTab extends Component
                         'description',
                         'category',
                         'is_required',
+                        'receipt_status',
                         'status',
                         'due_date'
                     ])
@@ -218,6 +219,7 @@ class OverviewTab extends Component
                         'uploaded_by' => $clientDoc?->user,
                         'status' => $isUploaded ? ($clientDoc->status ?? 'pending_review') : 'required',
                         'due_date' => $req->due_date,
+                        'receipt_status' => $req->receipt_status,
                         'requirement_status' => $req->status, // pending, fulfilled, waived
                         'admin_notes' => $clientDoc?->admin_notes,
                     ];
@@ -256,15 +258,17 @@ class OverviewTab extends Component
     public function getPendingDocumentsProperty(): Collection
     {
         return $this->allDocumentsChecklist->filter(function ($doc) {
-            // Not uploaded yet
-            if (!$doc['is_uploaded']) {
-                // For requirements, also check if not waived
-                if ($doc['type'] === 'requirement') {
-                    return ($doc['requirement_status'] ?? 'pending') !== 'waived';
+            if ($doc['type'] === 'requirement') {
+                if (($doc['requirement_status'] ?? null) === 'waived') {
+                    return false;
                 }
-                return true;
+                $receipt = $doc['receipt_status'] ?? null;
+                if (in_array($receipt, ['partial', 'fulfilled', 'unavailable'], true)) {
+                    return $receipt === 'partial';
+                }
             }
-            return false;
+
+            return ! $doc['is_uploaded'];
         })->values();
     }
 

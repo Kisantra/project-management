@@ -14,6 +14,9 @@ class ClientRequirementGroup extends Model
 
     protected $fillable = [
         'client_id',
+        'working_paper_id',
+        'requested_at',
+        'kpp_due_date',
         'created_by',
         'name',
         'description',
@@ -25,6 +28,8 @@ class ClientRequirementGroup extends Model
 
     protected $casts = [
         'due_date' => 'date',
+        'requested_at' => 'date',
+        'kpp_due_date' => 'date',
         'year' => 'integer',
     ];
 
@@ -41,6 +46,11 @@ class ClientRequirementGroup extends Model
     public function requirements(): HasMany
     {
         return $this->hasMany(ClientDocumentRequirement::class, 'group_id');
+    }
+
+    public function letters(): HasMany
+    {
+        return $this->hasMany(WorkingPaperRequestLetter::class, 'requirement_group_id');
     }
 
     // Scopes
@@ -66,8 +76,8 @@ class ClientRequirementGroup extends Model
     {
         $reqs = $this->requirements;
         $total = $reqs->count();
-        $fulfilled = $reqs->where('status', 'fulfilled')->count();
-        $pending = $reqs->where('status', 'pending')->count();
+        $fulfilled = $reqs->filter(fn ($row) => $row->collectionStatus() === 'fulfilled')->count();
+        $pending = $reqs->filter(fn ($row) => $row->isPending())->count();
         $waived = $reqs->where('status', 'waived')->count();
 
         return [
@@ -82,9 +92,8 @@ class ClientRequirementGroup extends Model
     public function isComplete(): bool
     {
         return $this->requirements()
-            ->where('status', 'pending')
-            ->where('is_required', true)
-            ->doesntExist();
+            ->where('is_required', true)->get(['status', 'receipt_status'])
+            ->every(fn ($row) => in_array($row->collectionStatus(), ['fulfilled', 'waived'], true));
     }
 
     public function isOverdue(): bool

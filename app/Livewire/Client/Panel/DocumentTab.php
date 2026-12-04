@@ -64,6 +64,8 @@ class DocumentTab extends Component implements HasForms
         'required' => ['Belum Diunggah', Tone::NEUTRAL, false],
         'overdue' => ['Terlambat', Tone::RED, true],
         'fulfilled' => ['Terpenuhi', Tone::BLUE, true],
+        'partial' => ['Sebagian diterima', Tone::OUTLINE, true],
+        'unavailable' => ['Tidak tersedia', Tone::NEUTRAL, false],
         'pending' => ['Menunggu', Tone::OUTLINE, true],
         'waived' => ['Dikecualikan', Tone::NEUTRAL, false],
     ];
@@ -950,11 +952,20 @@ class DocumentTab extends Component implements HasForms
 
     protected function requirementStatus(ClientDocumentRequirement $requirement): string
     {
+        if ($requirement->receipt_status !== null) {
+            if ($requirement->status === 'waived') {
+                return 'waived';
+            }
+            if (in_array($requirement->receipt_status, ['partial', 'unavailable'], true)) {
+                return $requirement->receipt_status;
+            }
+        }
         if ($document = $this->latestRequirementDocuments()->get($requirement->id)) {
             return $document->status ?? 'pending_review';
         }
 
         return match (true) {
+            $requirement->receipt_status === 'fulfilled' => 'fulfilled',
             $requirement->isOverdue() => 'overdue',
             in_array($requirement->status, ['fulfilled', 'waived'], true) => $requirement->status,
             default => 'not_uploaded',
@@ -972,7 +983,7 @@ class DocumentTab extends Component implements HasForms
         return match ($filter ?? $this->statusFilter) {
             'valid' => $status === 'valid',
             'pending' => $status === 'pending_review',
-            'not_uploaded' => in_array($status, ['not_uploaded', 'overdue'], true),
+            'not_uploaded' => in_array($status, ['not_uploaded', 'overdue', 'partial'], true),
             'expired' => self::isExpired($document),
             'rejected' => $status === 'rejected',
             default => true,
@@ -1067,10 +1078,20 @@ class DocumentTab extends Component implements HasForms
             $meta[] = ['text' => Str::limit($requirement->description, $withCategory ? 60 : 50), 'tone' => null];
         }
 
-        $actions = [['upload', 'req', $requirement->id]];
+        $status = $this->requirementStatus($requirement);
+        $actions = [];
         if ($document) {
-            $actions = [['preview', $document->id]];
-            if ($document->status !== 'valid') {
+            $actions[] = ['preview', $document->id];
+        }
+        if ($requirement->receipt_status !== null && in_array($status, ['partial', 'unavailable'], true) && $document) {
+            $meta[] = ['text' => 'Berkas terakhir · ' . self::badge($document->status)['label'], 'tone' => null];
+        }
+        $closed = $requirement->receipt_status !== null
+            && ($requirement->status === 'waived' || in_array($requirement->receipt_status, ['unavailable', 'fulfilled'], true));
+        if (! $closed) {
+            if (! $document || $status === 'partial') {
+                $actions[] = ['upload', 'req', $requirement->id];
+            } elseif ($document->status !== 'valid') {
                 $actions[] = ['reupload', 'req', $requirement->id];
             }
         }
@@ -1082,7 +1103,7 @@ class DocumentTab extends Component implements HasForms
             'name' => $requirement->name,
             'tags' => $tags,
             'meta' => $meta,
-            'status' => self::badge($this->requirementStatus($requirement)),
+            'status' => self::badge($status),
             'actions' => $actions,
         ];
     }
@@ -1137,7 +1158,7 @@ class DocumentTab extends Component implements HasForms
 
         $valid = $statuses->where(0, 'valid')->count();
         $total = $statuses->count();
-        $needUpload = $statuses->filter(fn ($s) => in_array($s[0], ['not_uploaded', 'overdue'], true))->count();
+        $needUpload = $statuses->filter(fn ($s) => in_array($s[0], ['not_uploaded', 'overdue', 'partial'], true))->count();
 
         $stats = [
             'total' => $total,
@@ -1162,9 +1183,14 @@ class DocumentTab extends Component implements HasForms
 
         $groups = collect($this->groups)->map(function (array $group) use ($requirements, $requirementMatches) {
             $all = $requirements->where('group_id', $group['id']);
-            $done = $all->filter(fn ($r) => ($doc = $this->latestRequirementDocuments()->get($r->id))
-                ? $doc->status === 'valid'
-                : $r->status === 'fulfilled')->count();
+            $done = $all->filter(function ($row) {
+                if ($row->receipt_status !== null) {
+                    return $row->isFulfilled();
+                }
+                $document = $this->latestRequirementDocuments()->get($row->id);
+
+                return $document ? $document->status === 'valid' : $row->status === 'fulfilled';
+            })->count();
             // Cached as an array: the date is an ISO string in UTC, so bring it back to the app's timezone.
             $due = $group['due_date'] ? Carbon::parse($group['due_date'])->timezone(config('app.timezone')) : null;
 

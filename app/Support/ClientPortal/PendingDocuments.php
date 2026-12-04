@@ -53,7 +53,9 @@ final class PendingDocuments
         $requirements = ClientDocumentRequirement::query()
             ->where('client_id', $client->id)
             ->where(fn ($query) => $query->whereNull('status')->orWhere('status', '!=', 'waived'))
-            ->whereNotIn('id', $uploadedReq)
+            ->where(fn ($q) => $q->where('receipt_status', 'partial')
+                ->orWhere(fn ($missing) => $missing->whereNotIn('id', $uploadedReq)
+                    ->where(fn ($r) => $r->whereNull('receipt_status')->orWhere('receipt_status', 'pending'))))
             ->count();
 
         return $sop + $requirements;

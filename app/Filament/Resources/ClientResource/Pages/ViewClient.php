@@ -15,6 +15,7 @@ class ViewClient extends ViewRecord
 
     protected static string $view = 'filament.resources.client-resource.pages.view-clients';
 
+    #[\Livewire\Attributes\Url(as: 'tab', except: 'identitas')]
     public string $activeTab = 'identitas';
 
     protected function getHeaderActions(): array

@@ -130,7 +130,7 @@
                                 </span>
                             </div>
                             <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                                Diunggah oleh {{ $document->user->name }} • {{ $document->created_at->diffForHumans() }}
+                                Diunggah oleh {{ $document->user?->name ?? 'Sistem' }} • {{ $document->created_at->diffForHumans() }}
                             </p>
                         </div>
 

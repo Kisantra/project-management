@@ -1,0 +1,466 @@
+[
+  {
+    "code": "sp2dk-peredaran",
+    "name": "SP2DK — Selisih Peredaran Usaha",
+    "items": [
+      {
+        "name": "Surat SP2DK beserta lampiran data DJP",
+        "is_required": true
+      },
+      {
+        "name": "SPT Tahunan PPh Badan beserta lampiran (tahun dipersoalkan)",
+        "is_required": true
+      },
+      {
+        "name": "Laporan keuangan audited/inhouse tahun dipersoalkan",
+        "is_required": true
+      },
+      {
+        "name": "Buku besar penjualan dan piutang usaha",
+        "is_required": true
+      },
+      {
+        "name": "Rekapitulasi faktur pajak keluaran per masa",
+        "is_required": true
+      },
+      {
+        "name": "SPT Masa PPN 12 masa",
+        "is_required": true
+      },
+      {
+        "name": "Rekening koran seluruh bank",
+        "is_required": true,
+        "description": "Untuk uji arus kas"
+      },
+      {
+        "name": "Kontrak/PO pelanggan utama",
+        "is_required": false
+      },
+      {
+        "name": "Bill of Lading / berita acara serah terima barang",
+        "is_required": false,
+        "description": "Bila isunya cut-off"
+      }
+    ]
+  },
+  {
+    "code": "sp2dk-pph23",
+    "name": "SP2DK — Ekualisasi Biaya vs PPh Potput",
+    "items": [
+      {
+        "name": "Surat SP2DK beserta lampiran data DJP",
+        "is_required": true
+      },
+      {
+        "name": "Buku besar seluruh akun biaya jasa & sewa",
+        "is_required": true
+      },
+      {
+        "name": "Rekap bukti potong PPh 23/26/4(2) per masa",
+        "is_required": true
+      },
+      {
+        "name": "SPT Masa PPh Unifikasi 12 masa",
+        "is_required": true
+      },
+      {
+        "name": "Kontrak jasa & sewa dengan vendor",
+        "is_required": false
+      },
+      {
+        "name": "Daftar vendor beserta NPWP dan status PKP",
+        "is_required": true
+      }
+    ]
+  },
+  {
+    "code": "sp2dk-harta",
+    "name": "SP2DK — Harta vs Penghasilan (OP)",
+    "items": [
+      {
+        "name": "Surat SP2DK beserta lampiran data DJP",
+        "is_required": true
+      },
+      {
+        "name": "SPT Tahunan PPh OP 3 tahun terakhir",
+        "is_required": true
+      },
+      {
+        "name": "Bukti perolehan harta yang dipersoalkan",
+        "is_required": true
+      },
+      {
+        "name": "Rekening koran pribadi dan usaha",
+        "is_required": true
+      },
+      {
+        "name": "Bukti sumber dana (warisan/hibah/pinjaman)",
+        "is_required": false,
+        "description": "Bila ada"
+      },
+      {
+        "name": "Bukti potong PPh 21 dari pemberi kerja",
+        "is_required": false
+      }
+    ]
+  },
+  {
+    "code": "rikleng",
+    "name": "Pemeriksaan Lengkap — Peminjaman Dokumen",
+    "items": [
+      {
+        "name": "SP2 dan surat tugas pemeriksa",
+        "is_required": true
+      },
+      {
+        "name": "SPT Tahunan & seluruh SPT Masa tahun diperiksa",
+        "is_required": true
+      },
+      {
+        "name": "Laporan keuangan dan laporan auditor",
+        "is_required": true
+      },
+      {
+        "name": "Buku besar dan neraca saldo lengkap",
+        "is_required": true
+      },
+      {
+        "name": "Seluruh rekening koran",
+        "is_required": true
+      },
+      {
+        "name": "Daftar aset tetap dan perhitungan penyusutan",
+        "is_required": true
+      },
+      {
+        "name": "Daftar persediaan awal & akhir beserta kartu stok",
+        "is_required": true
+      },
+      {
+        "name": "Rekap faktur pajak keluaran & masukan",
+        "is_required": true
+      },
+      {
+        "name": "Rekap bukti potong (diterima & diterbitkan)",
+        "is_required": true
+      },
+      {
+        "name": "Daftar nominatif entertainment",
+        "is_required": false
+      },
+      {
+        "name": "Dokumentasi transfer pricing",
+        "is_required": false,
+        "description": "Bila ada transaksi afiliasi"
+      },
+      {
+        "name": "Akta pendirian & perubahan terakhir",
+        "is_required": true
+      }
+    ]
+  },
+  {
+    "code": "spt-badan",
+    "name": "SPT Tahunan PPh Badan",
+    "items": [
+      {
+        "name": "Laporan keuangan final tahun pajak",
+        "is_required": true
+      },
+      {
+        "name": "Neraca saldo setelah penyesuaian",
+        "is_required": true
+      },
+      {
+        "name": "Daftar aset tetap & penyusutan komersial",
+        "is_required": true
+      },
+      {
+        "name": "Rekap peredaran usaha per bulan",
+        "is_required": true
+      },
+      {
+        "name": "Rekap kredit pajak (PPh 22/23/24/25)",
+        "is_required": true
+      },
+      {
+        "name": "Bukti setor PPh Pasal 25 12 masa",
+        "is_required": true
+      },
+      {
+        "name": "Daftar utang piutang per 31 Desember",
+        "is_required": true
+      },
+      {
+        "name": "Daftar nominatif entertainment & promosi",
+        "is_required": false
+      }
+    ]
+  },
+  {
+    "code": "ppn-bulanan",
+    "name": "PPN Masa",
+    "items": [
+      {
+        "name": "Rekap penjualan masa berjalan",
+        "is_required": true
+      },
+      {
+        "name": "Daftar faktur pajak keluaran yang sudah diterbitkan di Coretax",
+        "is_required": true
+      },
+      {
+        "name": "Faktur pajak masukan beserta bukti pembayaran",
+        "is_required": true
+      },
+      {
+        "name": "Nota retur / nota pembatalan",
+        "is_required": false
+      },
+      {
+        "name": "Bukti setor masa sebelumnya",
+        "is_required": false
+      }
+    ]
+  },
+  {
+    "code": "pph21-bulanan",
+    "name": "PPh Pasal 21 Masa",
+    "items": [
+      {
+        "name": "Rekap gaji, tunjangan, dan lembur masa berjalan",
+        "is_required": true
+      },
+      {
+        "name": "Daftar karyawan masuk & keluar",
+        "is_required": true
+      },
+      {
+        "name": "Data PTKP terbaru (status kawin & tanggungan)",
+        "is_required": true
+      },
+      {
+        "name": "Rekap pembayaran kepada bukan pegawai",
+        "is_required": false
+      },
+      {
+        "name": "Rekap natura & kenikmatan",
+        "is_required": false,
+        "description": "PMK 66/2023"
+      }
+    ]
+  },
+  {
+    "code": "lk-tahunan",
+    "name": "Penyusunan Laporan Keuangan",
+    "items": [
+      {
+        "name": "Rekening koran seluruh bank 12 bulan",
+        "is_required": true
+      },
+      {
+        "name": "Bukti penjualan & pembelian",
+        "is_required": true
+      },
+      {
+        "name": "Daftar aset tetap beserta bukti perolehan",
+        "is_required": true
+      },
+      {
+        "name": "Daftar persediaan akhir (stock opname)",
+        "is_required": true
+      },
+      {
+        "name": "Daftar utang & piutang beserta umurnya",
+        "is_required": true
+      },
+      {
+        "name": "Bukti pembayaran pajak 12 masa",
+        "is_required": true
+      },
+      {
+        "name": "Perjanjian pinjaman / leasing",
+        "is_required": false
+      }
+    ]
+  },
+  {
+    "code": "keberatan",
+    "name": "Keberatan / Banding",
+    "items": [
+      {
+        "name": "SKP / STP yang disengketakan",
+        "is_required": true
+      },
+      {
+        "name": "SPHP, Risalah Pembahasan, dan BA PAHP",
+        "is_required": true
+      },
+      {
+        "name": "Seluruh kertas kerja pendukung tanggapan SPHP",
+        "is_required": true
+      },
+      {
+        "name": "Bukti pembayaran 50% (bila disyaratkan)",
+        "is_required": false,
+        "description": "Pasal 25 ayat (3a) UU KUP"
+      },
+      {
+        "name": "Surat kuasa khusus bermeterai",
+        "is_required": true
+      }
+    ]
+  },
+  {
+    "code": "sp2dk-belumlapor",
+    "name": "SP2DK — Belum Menyampaikan SPT Tahunan",
+    "items": [
+      {
+        "name": "Surat SP2DK beserta lampiran data DJP",
+        "is_required": true
+      },
+      {
+        "name": "Akta pendirian & perubahan terakhir",
+        "is_required": true
+      },
+      {
+        "name": "Rekening koran seluruh bank sepanjang tahun",
+        "is_required": true
+      },
+      {
+        "name": "Bukti penjualan / nota / invoice keluaran",
+        "is_required": true
+      },
+      {
+        "name": "Bukti pembelian & biaya (nota, kwitansi, faktur)",
+        "is_required": true
+      },
+      {
+        "name": "Daftar aset tetap beserta bukti perolehan",
+        "is_required": true
+      },
+      {
+        "name": "Daftar persediaan awal & akhir",
+        "is_required": false
+      },
+      {
+        "name": "Daftar utang piutang per akhir tahun",
+        "is_required": false
+      },
+      {
+        "name": "Rekap gaji & daftar karyawan",
+        "is_required": true
+      },
+      {
+        "name": "Bukti potong yang diterima (PPh 22/23)",
+        "is_required": false
+      },
+      {
+        "name": "SPT Masa PPN & PPh yang sudah dilaporkan",
+        "is_required": false
+      }
+    ]
+  },
+  {
+    "code": "sp2dk-dinas",
+    "name": "SP2DK — Transaksi dengan Instansi Pemerintah",
+    "items": [
+      {
+        "name": "Surat SP2DK beserta lampiran data DJP",
+        "is_required": true
+      },
+      {
+        "name": "SP2D (Surat Perintah Pencairan Dana) seluruh termin",
+        "is_required": true
+      },
+      {
+        "name": "SPM (Surat Perintah Membayar)",
+        "is_required": false
+      },
+      {
+        "name": "Kontrak / SPK dengan instansi beserta adendumnya",
+        "is_required": true
+      },
+      {
+        "name": "Berita acara serah terima pekerjaan & berita acara pembayaran",
+        "is_required": true
+      },
+      {
+        "name": "Faktur pajak keluaran atas penyerahan kepada bendahara",
+        "is_required": true
+      },
+      {
+        "name": "Bukti potong PPh 22 / PPh 23 dari bendahara",
+        "is_required": true
+      },
+      {
+        "name": "Bukti setor PPN yang dipungut bendahara",
+        "is_required": false
+      },
+      {
+        "name": "Rekening koran periode penerimaan termin",
+        "is_required": true
+      }
+    ]
+  },
+  {
+    "code": "sp2dk-ppn",
+    "name": "SP2DK — Ekualisasi Peredaran vs PPN",
+    "items": [
+      {
+        "name": "Surat SP2DK beserta lampiran data DJP",
+        "is_required": true
+      },
+      {
+        "name": "Rekap faktur pajak keluaran 12 masa (ekspor Coretax)",
+        "is_required": true
+      },
+      {
+        "name": "SPT Masa PPN 12 masa beserta bukti penerimaan",
+        "is_required": true
+      },
+      {
+        "name": "Buku besar penjualan & akun piutang",
+        "is_required": true
+      },
+      {
+        "name": "Nota retur / nota pembatalan",
+        "is_required": false
+      },
+      {
+        "name": "Daftar uang muka pelanggan per akhir tahun",
+        "is_required": false
+      }
+    ]
+  },
+  {
+    "code": "pemeriksaan-bukper",
+    "name": "Pemeriksaan — Permintaan Keterangan / Bukper",
+    "items": [
+      {
+        "name": "Surat panggilan / surat permintaan keterangan",
+        "is_required": true
+      },
+      {
+        "name": "Identitas dan surat kuasa pihak yang dipanggil",
+        "is_required": true
+      },
+      {
+        "name": "Dokumen yang secara khusus disebut dalam surat",
+        "is_required": true
+      },
+      {
+        "name": "Kronologi transaksi yang dipersoalkan",
+        "is_required": true
+      },
+      {
+        "name": "Bukti pembayaran dan mutasi bank terkait",
+        "is_required": true
+      },
+      {
+        "name": "Notula rapat internal klien terkait transaksi",
+        "is_required": false
+      }
+    ]
+  }
+]

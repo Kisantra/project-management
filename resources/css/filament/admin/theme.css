@@ -1,5 +1,6 @@
 @import '/vendor/filament/filament/resources/css/theme.css';
 @import '../../../../vendor/kenepa/banner/resources/css/index.css';
+@import './working-paper.css';
 @import './client-portal/shell.css';
 @import './client-portal/overview.css';
 @import './client-portal/projects.css';

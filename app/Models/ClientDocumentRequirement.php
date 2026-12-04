@@ -15,6 +15,9 @@ class ClientDocumentRequirement extends Model
     protected $fillable = [
         'client_id',
         'group_id',
+        'package_item_id',
+        'received_at',
+        'receipt_status',
         'created_by',
         'name',
         'description',
@@ -28,6 +31,7 @@ class ClientDocumentRequirement extends Model
     protected $casts = [
         'is_required' => 'boolean',
         'due_date' => 'date',
+        'received_at' => 'date',
     ];
 
     /**
@@ -124,14 +128,22 @@ class ClientDocumentRequirement extends Model
      * Check Methods
      */
     
+    public function collectionStatus(): string
+    {
+        return $this->status === 'waived' ? 'waived' : ($this->receipt_status ?? $this->status ?? 'pending');
+    }
+
     public function isFulfilled(): bool
     {
+        if ($this->receipt_status !== null) {
+            return $this->collectionStatus() === 'fulfilled';
+        }
         return $this->status === 'fulfilled' || $this->hasValidDocument();
     }
 
     public function isPending(): bool
     {
-        return $this->status === 'pending';
+        return in_array($this->collectionStatus(), ['pending', 'partial'], true);
     }
 
     public function isWaived(): bool
@@ -214,7 +226,9 @@ class ClientDocumentRequirement extends Model
             ];
         }
 
-        return match($this->status) {
+        return match($this->collectionStatus()) {
+            'partial' => ['class' => 'bg-warning-100 text-warning-700 dark:bg-warning-900/30 dark:text-warning-400', 'icon' => 'heroicon-o-clock', 'text' => 'Sebagian diterima'],
+            'unavailable' => ['class' => 'bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300', 'icon' => 'heroicon-o-minus-circle', 'text' => 'Tidak tersedia'],
             'fulfilled' => [
                 'class' => 'bg-success-100 text-success-700 dark:bg-success-900/30 dark:text-success-400',
                 'icon' => 'heroicon-o-check-circle',

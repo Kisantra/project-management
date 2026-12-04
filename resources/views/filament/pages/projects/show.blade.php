@@ -230,20 +230,21 @@
         $openGroups = collect($groups)->mapWithKeys(fn ($g) => [(string) $g['step']->id => $g['step']->status !== 'completed'])->all();
 
         $tabItems = array_values(array_filter([
-            ['key' => 'ringkasan', 'label' => 'Ringkasan',           'count' => null],
-            ['key' => 'alur',      'label' => 'Checklist',           'count' => $tot['items'] ?: null],
-            ['key' => 'tim',       'label' => 'Tim',                 'count' => $members->count() ?: null],
-            ['key' => 'legal',     'label' => 'Dokumen legal klien', 'count' => null],
-            $showChaining ? ['key' => 'lanjutan', 'label' => 'Proyek lanjutan', 'count' => null] : null,
-            $hasResult    ? ['key' => 'hasil',    'label' => 'Hasil',           'count' => count($deliverables) ?: null] : null,
-            ['key' => 'aktivitas', 'label' => 'Aktivitas',           'count' => null],
+            ['key' => 'ringkasan', 'label' => 'Ringkasan', 'icon' => 'heroicon-o-squares-2x2', 'count' => null],
+            ['key' => 'alur',      'label' => 'Checklist', 'icon' => 'heroicon-o-clipboard-document-check', 'count' => $tot['items'] ?: null],
+            ['key' => 'kertas-kerja', 'label' => 'Kertas Kerja', 'icon' => 'heroicon-o-document-duplicate', 'count' => null],
+            ['key' => 'tim',       'label' => 'Tim', 'icon' => 'heroicon-o-users', 'count' => $members->count() ?: null],
+            ['key' => 'legal',     'label' => 'Dokumen legal klien', 'icon' => 'heroicon-o-scale', 'count' => null],
+            $showChaining ? ['key' => 'lanjutan', 'label' => 'Proyek lanjutan', 'icon' => 'heroicon-o-arrow-turn-down-right', 'count' => null] : null,
+            $hasResult    ? ['key' => 'hasil',    'label' => 'Hasil', 'icon' => 'heroicon-o-archive-box', 'count' => count($deliverables) ?: null] : null,
+            ['key' => 'aktivitas', 'label' => 'Aktivitas', 'icon' => 'heroicon-o-clock', 'count' => null],
         ]));
     @endphp
 
     <div
         class="pd"
         x-data="{
-            tab: (window.location.hash || '#ringkasan').slice(1),
+            tab: window.location.hash.slice(1) || (@js(array_keys(\App\Models\WorkingPaper::SHEETS)).includes(new URLSearchParams(window.location.search).get('lembar')) ? 'kertas-kerja' : 'ringkasan'),
             tabs: @js(array_column($tabItems, 'key')),
             filter: 'all',
             q: '',
@@ -252,13 +253,22 @@
             init() {
                 if (! this.tabs.includes(this.tab)) this.tab = 'ringkasan';
                 this.$watch('tab', (v) => history.replaceState(null, '', '#' + v));
-                window.addEventListener('hashchange', () => {
-                    const next = window.location.hash.slice(1);
-                    if (this.tabs.includes(next)) this.tab = next;
-                });
                 // Row states live in data attributes that Livewire morphs on every
                 // round trip; bump a counter so the filters re-read them.
                 Livewire.hook('morphed', () => this.tick++);
+            },
+            focusTab(key) {
+                this.tab = key;
+                document.getElementById('pd-tab-' + key).focus({ preventScroll: true });
+            },
+            revealTab(key) {
+                const bar = this.$refs.projectTabs;
+                const button = document.getElementById('pd-tab-' + key);
+                if (!button || bar.scrollWidth <= bar.clientWidth) return;
+                const edge = bar.getBoundingClientRect();
+                const item = button.getBoundingClientRect();
+                if (item.left < edge.left + 5) bar.scrollLeft += item.left - edge.left - 5;
+                else if (item.right > edge.right - 5) bar.scrollLeft += item.right - edge.right + 5;
             },
             rows() { this.tick; return [...this.$root.querySelectorAll('[data-pd-row]')]; },
             fits(el, f = this.filter) {
@@ -288,6 +298,7 @@
                 this.$nextTick(() => document.getElementById(elId || ('step-' + sid))?.scrollIntoView({ behavior: 'smooth', block: 'center' }));
             },
         }"
+        x-on:hashchange.window="if (tabs.includes(location.hash.slice(1))) tab = location.hash.slice(1)"
     >
         {{-- ============ META: one line of facts under the page heading ============ --}}
         <div class="pd-meta" aria-label="Ringkasan proyek">
@@ -384,25 +395,28 @@
         @endif
 
         {{-- ============ TABS ============ --}}
-        <nav class="pd-tabs" role="tablist" aria-label="Bagian proyek">
+        <nav class="pd-tabs" role="tablist" aria-label="Bagian proyek" x-ref="projectTabs"
+             x-effect="const selected = tab; $nextTick(() => revealTab(selected))"
+             x-on:keydown.arrow-right.prevent="focusTab(tabs[(tabs.indexOf(tab) + 1) % tabs.length])"
+             x-on:keydown.arrow-left.prevent="focusTab(tabs[(tabs.indexOf(tab) + tabs.length - 1) % tabs.length])"
+             x-on:keydown.home.prevent="focusTab(tabs[0])"
+             x-on:keydown.end.prevent="focusTab(tabs[tabs.length - 1])">
             @foreach ($tabItems as $t)
-                <button type="button" role="tab" class="pd-tab"
-                        x-on:click="tab = '{{ $t['key'] }}'"
-                        :class="tab === '{{ $t['key'] }}' && 'is-on'"
+                <button type="button" role="tab" class="pd-tab" id="pd-tab-{{ $t['key'] }}"
+                        aria-controls="pd-panel-{{ $t['key'] }}" x-on:click="tab = '{{ $t['key'] }}'"
                         :aria-selected="tab === '{{ $t['key'] }}'"
-                        :tabindex="tab === '{{ $t['key'] }}' ? 0 : -1"
-                        x-on:keydown.arrow-right.prevent="$el.nextElementSibling?.focus()"
-                        x-on:keydown.arrow-left.prevent="$el.previousElementSibling?.focus()">
+                        :tabindex="tab === '{{ $t['key'] }}' ? 0 : -1">
+                    <x-dynamic-component :component="$t['icon']" class="pd-tab-icon" aria-hidden="true" />
                     {{ $t['label'] }}
                     @if ($t['count'] !== null)
-                        <span class="n">{{ $t['count'] }}</span>
+                        <span class="pd-tab-count">{{ $t['count'] }}</span>
                     @endif
                 </button>
             @endforeach
         </nav>
 
         {{-- ============ PANEL: CHECKLIST ============ --}}
-        <div x-show="tab === 'alur'" x-cloak role="tabpanel" aria-label="Checklist">
+        <div x-show="tab === 'alur'" x-cloak role="tabpanel" id="pd-panel-alur" aria-labelledby="pd-tab-alur" tabindex="0">
             @if ($steps->isEmpty())
                 <div class="pd-panel pd-empty">
                     <x-heroicon-o-queue-list class="pd-empty-ic" />
@@ -647,7 +661,7 @@
              Entry point for a PIC who drops by to check on the project: the
              brief, what needs doing next, where each step stands, and the
              facts. The checklist stays the place where the work happens. --}}
-        <div x-show="tab === 'ringkasan'" x-cloak role="tabpanel" aria-label="Ringkasan proyek" class="pd-sum">
+        <div x-show="tab === 'ringkasan'" x-cloak role="tabpanel" id="pd-panel-ringkasan" aria-labelledby="pd-tab-ringkasan" tabindex="0" class="pd-sum">
             <div class="pd-sum-main">
                 {{-- Brief --}}
                 <section class="pd-panel">
@@ -842,8 +856,12 @@
             </aside>
         </div>
 
+        <div x-show="tab === 'kertas-kerja'" x-cloak role="tabpanel" id="pd-panel-kertas-kerja" aria-labelledby="pd-tab-kertas-kerja" tabindex="0">
+            <livewire:projects.components.project-working-paper :project="$record" :sheet="in_array(request()->query('lembar'), array_keys(\App\Models\WorkingPaper::SHEETS), true) ? request()->query('lembar') : 'A'" lazy />
+        </div>
+
         {{-- ============ PANEL: TIM ============ --}}
-        <div x-show="tab === 'tim'" x-cloak role="tabpanel" aria-label="Tim proyek" class="pd-panel">
+        <div x-show="tab === 'tim'" x-cloak role="tabpanel" id="pd-panel-tim" aria-labelledby="pd-tab-tim" tabindex="0" class="pd-panel">
             <div class="pd-team-pic">
                 @livewire('projects.components.project-person-in-charge', ['project' => $record])
             </div>
@@ -853,21 +871,21 @@
         </div>
 
         {{-- ============ PANEL: DOKUMEN LEGAL KLIEN ============ --}}
-        <div x-show="tab === 'legal'" x-cloak role="tabpanel" aria-label="Dokumen legal klien"
+        <div x-show="tab === 'legal'" x-cloak role="tabpanel" id="pd-panel-legal" aria-labelledby="pd-tab-legal" tabindex="0"
              class="pd-panel [&>div>div]:!rounded-none [&>div>div]:!shadow-none [&>div>div]:!bg-transparent">
             @livewire('projects.components.project-client-legal', ['project' => $record])
         </div>
 
         {{-- ============ PANEL: PROYEK LANJUTAN ============ --}}
         @if ($showChaining)
-            <div x-show="tab === 'lanjutan'" x-cloak role="tabpanel" aria-label="Proyek lanjutan" class="pd-panel pd-pad [&>div>div]:!mt-0">
+            <div x-show="tab === 'lanjutan'" x-cloak role="tabpanel" id="pd-panel-lanjutan" aria-labelledby="pd-tab-lanjutan" tabindex="0" class="pd-panel pd-pad [&>div>div]:!mt-0">
                 @livewire('projects.components.project-chaining', ['project' => $record])
             </div>
         @endif
 
         {{-- ============ PANEL: HASIL ============ --}}
         @if ($hasResult)
-            <div x-show="tab === 'hasil'" x-cloak role="tabpanel" aria-label="Hasil proyek" class="pd-panel pd-result">
+            <div x-show="tab === 'hasil'" x-cloak role="tabpanel" id="pd-panel-hasil" aria-labelledby="pd-tab-hasil" tabindex="0" class="pd-panel pd-result">
                 <div class="pd-pad">
                     <h2 class="pd-h">File deliverable</h2>
                     @if (empty($deliverables))
@@ -910,7 +928,7 @@
 
         {{-- ============ PANEL: AKTIVITAS ============ --}}
         {{-- Lazy: the feed queries only once this panel is scrolled into view (i.e. the tab opens). --}}
-        <div x-show="tab === 'aktivitas'" x-cloak role="tabpanel" aria-label="Aktivitas proyek" class="pd-panel">
+        <div x-show="tab === 'aktivitas'" x-cloak role="tabpanel" id="pd-panel-aktivitas" aria-labelledby="pd-tab-aktivitas" tabindex="0" class="pd-panel">
             <livewire:projects.components.project-activity-feed :project="$record" lazy />
         </div>
 
@@ -1187,12 +1205,58 @@
         .pd-legend .is-open { background: var(--pd-line-strong); }
 
         /* Tabs */
-        .pd-tabs { display: flex; gap: 22px; overflow-x: auto; border-bottom: 1px solid var(--pd-line); scrollbar-width: none; }
-        .pd-tab { position: relative; display: flex; align-items: center; gap: 7px; padding: 10px 0 11px; border: 0; background: none; font: inherit; font-size: 13.5px; font-weight: 500; color: var(--pd-muted); white-space: nowrap; cursor: pointer; }
-        .pd-tab:hover { color: var(--pd-ink); }
-        .pd-tab.is-on { font-weight: 600; color: var(--pd-ink); }
-        .pd-tab.is-on::after { content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; border-radius: 2px; background: var(--pd-accent); }
-        .pd-tab .n { font-size: 11.5px; font-weight: 500; color: var(--pd-subtle); font-variant-numeric: tabular-nums; }
+        .pd-tabs {
+            display: flex;
+            align-items: center;
+            gap: 2px;
+            width: fit-content;
+            max-width: 100%;
+            padding: 4px;
+            border: 1px solid var(--pd-line);
+            border-radius: 12px;
+            background: var(--pd-bg-soft);
+            overflow-x: auto;
+            overscroll-behavior-x: contain;
+            scrollbar-width: thin;
+            scrollbar-color: var(--pd-line-strong) transparent;
+        }
+        .pd-tab {
+            display: inline-flex;
+            flex: none;
+            align-items: center;
+            justify-content: center;
+            gap: 7px;
+            min-height: 38px;
+            padding: 0 12px;
+            border-radius: 8px;
+            color: var(--pd-muted);
+            font: inherit;
+            font-size: 13.5px;
+            font-weight: 550;
+            line-height: 1.25;
+            white-space: nowrap;
+            cursor: pointer;
+        }
+        .pd-tab:hover { color: var(--pd-ink); background: var(--pd-hover); }
+        .pd-tab[aria-selected="true"] { background: var(--pd-accent-solid); color: var(--pd-on-accent); font-weight: 650; }
+        .pd-tab-icon { width: 16px; height: 16px; flex: none; stroke-width: 1.7; }
+        .pd-tab-count {
+            display: inline-grid;
+            place-items: center;
+            min-width: 19px;
+            height: 19px;
+            padding-inline: 5px;
+            border-radius: 6px;
+            background: var(--pd-line);
+            font-size: 11px;
+            font-weight: 650;
+            font-variant-numeric: tabular-nums;
+        }
+        .pd-tab[aria-selected="true"] .pd-tab-count { background: color-mix(in srgb, currentColor 18%, transparent); }
+        .pd [role="tabpanel"]:focus-visible { outline: 2px solid var(--pd-accent); outline-offset: 2px; }
+        @media (max-width: 640px) {
+            .pd-tab { min-height: 44px; padding-inline: 10px; }
+        }
 
         /* Toolbar */
         .pd-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 12px; }
@@ -1296,7 +1360,8 @@
         .pd-iconbtn .pd-ic { width: 15px; height: 15px; color: currentColor; }
         .pd-doc:hover .pd-iconbtn, .pd-grp:hover .pd-iconbtn, .pd-iconbtn:focus-visible { opacity: 1; }
         .pd-iconbtn:hover { color: var(--pd-bad); background: var(--pd-bad-bg); }
-        .pd :is(button, a, input):focus-visible { outline: 2px solid var(--pd-accent); outline-offset: 2px; }
+        /* Choices already shows focus on the surrounding Filament field. */
+        .pd :is(button, a, input):focus-visible:where(:not(.choices__input, .wp-select-editor .fi-input-wrp input)) { outline: 2px solid var(--pd-accent); outline-offset: 2px; }
 
         /* Row glyphs */
         .pd-glyph { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; flex-shrink: 0; border-radius: 50%; }

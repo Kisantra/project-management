@@ -32,6 +32,7 @@ final class PpnBreakdown
         public readonly Collection $masuk,
         public readonly int $excludedKeluar,
         public readonly int $excludedMasuk,
+        public readonly Collection $allMasuk,
     ) {
     }
 
@@ -52,6 +53,7 @@ final class PpnBreakdown
             $credited->map($latest)->values(),
             $keluar->filter($excluded)->count(),
             $masuk->count() - $credited->count(),
+            $masuk->map($latest)->values(),
         );
     }
 

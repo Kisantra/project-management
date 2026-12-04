@@ -1,7 +1,9 @@
 <?php
 
-use Illuminate\Support\Facades\Route;
 use App\Filament\Pages\ProjectDetails;
+use App\Http\Controllers\WorkingPaperFileController;
+use Illuminate\Auth\Middleware\Authenticate;
+use Illuminate\Support\Facades\Route;
 /*
 |--------------------------------------------------------------------------
 | Web Routes
@@ -16,6 +18,17 @@ use App\Filament\Pages\ProjectDetails;
 Route::get('/welcome', function () {
     return view('welcome');
 });
+
+Route::get('/projects/{project}/lembar-b/lampiran/{evidence}/{revision?}', [WorkingPaperFileController::class, 'evidence'])
+    ->whereNumber(['project', 'evidence', 'revision'])
+    ->middleware(Authenticate::class)
+    ->name('projects.evidence.file');
+
+Route::get('/projects/{project}/lembar-d/berkas/{source}/{document}/{revision?}', [WorkingPaperFileController::class, 'requestDocument'])
+    ->whereIn('source', ['client', 'checklist'])
+    ->whereNumber(['project', 'document', 'revision'])
+    ->middleware(Authenticate::class)
+    ->name('projects.requests.file');
 
 Route::get('/download/pph-example', function () {
     $examplePath = storage_path('app/examples/IncomeTaxExample.xlsx');

@@ -160,6 +160,11 @@ class Project extends Model
         return $this->hasMany(UserProject::class);
     }
 
+    public function workingPapers(): HasMany
+    {
+        return $this->hasMany(WorkingPaper::class);
+    }
+
     public function dailyTasks(): HasMany
     {
         return $this->hasMany(DailyTask::class);

@@ -221,6 +221,9 @@
                 $groupReqs      = collect($group->requirements);
                 $groupTotal     = $groupReqs->count();
                 $groupFulfilled = $groupReqs->filter(function ($requirement) {
+                    if ($requirement->receipt_status !== null) {
+                        return $requirement->isFulfilled();
+                    }
                     $latestDocument = $requirement->getLatestDocument();
 
                     return $latestDocument
@@ -324,7 +327,7 @@
                             default       => 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400',
                         };
                     @endphp
-                    <div class="group relative flex flex-col gap-3 overflow-hidden border-b border-slate-50 py-3.5 pl-14 pr-4 transition-colors hover:bg-slate-50/70 dark:border-slate-800/40 dark:hover:bg-slate-800/20 sm:flex-row sm:items-center {{ $isMissingUpload ? 'document-row-missing border-b-slate-100 dark:border-b-slate-800' : '' }}">
+                    <div id="permintaan-{{ $requirement->id }}" class="scroll-mt-24 group relative flex flex-col gap-3 overflow-hidden border-b border-slate-50 py-3.5 pl-14 pr-4 transition-colors hover:bg-slate-50/70 dark:border-slate-800/40 dark:hover:bg-slate-800/20 sm:flex-row sm:items-center {{ $isMissingUpload ? 'document-row-missing border-b-slate-100 dark:border-b-slate-800' : '' }}">
                         <div class="flex min-w-0 flex-1 items-start gap-3">
                             <div class="flex shrink-0 items-center gap-2.5">
                                 <div class="h-9 w-0.5 rounded-full {{ $latestDoc ? 'bg-violet-400' : 'bg-slate-300 dark:bg-slate-700' }}"></div>
@@ -426,7 +429,7 @@
                     default       => 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400',
                 };
             @endphp
-            <div class="group relative flex flex-col gap-3 overflow-hidden border-b border-slate-50 px-4 py-3.5 transition-colors hover:bg-slate-50/70 dark:border-slate-800/40 dark:hover:bg-slate-800/20 sm:flex-row sm:items-center {{ $isMissingUpload ? 'document-row-missing border-b-slate-100 dark:border-b-slate-800' : '' }}">
+            <div id="permintaan-{{ $requirement->id }}" class="scroll-mt-24 group relative flex flex-col gap-3 overflow-hidden border-b border-slate-50 px-4 py-3.5 transition-colors hover:bg-slate-50/70 dark:border-slate-800/40 dark:hover:bg-slate-800/20 sm:flex-row sm:items-center {{ $isMissingUpload ? 'document-row-missing border-b-slate-100 dark:border-b-slate-800' : '' }}">
                 <div class="flex min-w-0 flex-1 items-start gap-3">
                     <div class="flex shrink-0 items-center gap-2.5">
                         <div class="h-9 w-0.5 rounded-full {{ $latestDoc ? 'bg-amber-400' : 'bg-slate-300 dark:bg-slate-700' }}"></div>

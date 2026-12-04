@@ -133,6 +133,7 @@ class ProjectClientLegal extends Component implements HasForms, HasActions
             ->where('client_id', $this->project->client_id)
             ->get()
             ->pluck('user')
+            ->filter()
             ->unique('id')
             ->values();
     }

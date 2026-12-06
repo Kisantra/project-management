@@ -11,8 +11,10 @@ use App\Models\TaxReport;
 use App\Models\User;
 use App\Services\Dashboard\HomeDashboard;
 use Filament\Facades\Filament;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Permission;
@@ -194,6 +196,43 @@ class HomeDashboardTest extends TestCase
         $this->assertTrue($agenda['days'][0]['today']);
         $this->assertSame(['red'], $agenda['days'][0]['tones']);
         $this->assertSame(1, $agenda['days'][4]['count'], '19 March: the project due soon');
+        $this->assertSame('Uji Proyek Segera', $agenda['days'][4]['entries'][0]['title']);
+        $this->assertSame([], $agenda['days'][1]['entries']);
+        $this->assertCount(3, $home->agenda(true, days: 3)['days']);
+    }
+
+    public function test_status_breakdown_reconciles_projects_with_legacy_status_keys(): void
+    {
+        $user = $this->user();
+        $this->actingAs($user);
+        $client = Client::forceCreate(['name' => 'Klien arsip', 'status' => 'Active']);
+        Project::forceCreate(['client_id' => $client->id, 'name' => 'Arsip uji', 'type' => 'single',
+            'due_date' => now(), 'status' => 'arsip_lama', 'pic_id' => $user->id]);
+
+        $status = HomeDashboard::for($user, 'saya')->projectStatus();
+        $archived = collect($status['rows'])->firstWhere('key', 'arsip_lama');
+        $this->assertSame(1, $status['total']);
+        $this->assertSame($status['total'], array_sum(array_column($status['rows'], 'count')));
+        $this->assertEquals(100, $archived['percent']);
+        $this->assertStringContainsString('arsip_lama', $archived['url']);
+    }
+
+    public function test_a_failed_chart_can_be_retried_without_changing_scope(): void
+    {
+        $this->actingAs($this->user());
+        $fail = true;
+        Cache::partialMock()->shouldReceive('remember')->twice()
+            ->andReturnUsing(function ($key, $ttl, $compute) use (&$fail) {
+                if ($fail) {
+                    $fail = false;
+                    throw new QueryException('testing', 'select 1', [], new \RuntimeException('Unavailable'));
+                }
+
+                return $compute();
+            });
+        Livewire::withoutLazyLoading()->test(Section::class, ['section' => 'flow', 'scope' => 'saya'])
+            ->assertSee('Coba lagi')->call('$refresh')->assertSet('scope', 'saya')
+            ->assertSee('Belum ada proyek masuk atau selesai')->assertDontSee('Coba lagi');
     }
 
     public function test_chart_tooltips_are_json_and_escape_names(): void

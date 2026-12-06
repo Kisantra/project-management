@@ -10,6 +10,7 @@ use App\Models\Project;
 use App\Models\Client;
 use App\Models\User;
 use App\Models\Sop;
+use App\Services\Projects\WorkingPaperSetup;
 use Malzariey\FilamentDaterangepickerFilter\Filters\DateRangeFilter;
 use Filament\Tables\Columns\TextColumn\TextColumnSize;
 use Filament\Support\Enums\Alignment;
@@ -62,35 +63,26 @@ class ProjectResource extends Resource
 
     public static function form(Form $form): Form
     {
-        return $form
-            ->schema([
-                Forms\Components\Wizard::make([
-                    Forms\Components\Wizard\Step::make('Project Details')
-                        ->description('Basic project information')
-                        ->icon('heroicon-o-clipboard-document')
-                        ->schema([
-                            static::projectNameField(),
-                            static::projectClientField(),
-                            ...static::projectDetailFields(),
-                        ])->columns(4),
-
-                    Forms\Components\Wizard\Step::make('Project Steps')
-                        ->description('Configure steps, tasks, and documents')
-                        ->icon('heroicon-o-squares-plus')
-                        ->schema([
-                            static::projectStepsRepeater(),
+        return $form->schema([
+            Forms\Components\Group::make([
+                FormSection::make('Detail proyek')->id('detail-proyek')->icon('heroicon-o-briefcase')
+                    ->columns(2)->schema([
+                        static::projectNameField(), static::projectClientField()->columnSpan(1),
+                        static::projectDepartmentField()->columnSpan(1),
+                        Forms\Components\Grid::make(3)->schema([
+                            static::projectTypeField(), static::projectPriorityField(), static::projectDueDateField(),
                         ]),
-
-                    Forms\Components\Wizard\Step::make('Project Members')
-                        ->description('Assign team members to the project')
-                        ->icon('heroicon-o-users')
-                        ->schema([
-                            static::projectMembersRepeater(),
-                        ]),
-                ])
-                    ->columnSpanFull()
-                    ->skippable()
-            ]);
+                        static::projectDescriptionField(),
+                    ]),
+                FormSection::make('SOP dan checklist')->id('checklist-proyek')->icon('heroicon-o-queue-list')
+                    ->description('Pilih SOP untuk mengisi checklist, atau tambahkan tahapan sendiri.')
+                    ->schema([static::projectSopField(preserveChecklist: true), static::projectPaperYearField(whenAssigned: true), static::projectStepsRepeater()]),
+                FormSection::make('Tim proyek')->id('tim-proyek')->icon('heroicon-o-user-group')
+                    ->description(fn (string $operation) => $operation === 'create'
+                        ? 'Direktur dan super-admin otomatis menjadi anggota saat proyek dibuat.' : null)
+                    ->schema([static::projectPicField()->columnSpanFull(), static::projectMembersRepeater()]),
+            ])->view('filament.forms.workflow-editor')->columnSpanFull(),
+        ]);
     }
 
     // Field form proyek dipakai bersama oleh form ini dan pemrosesan Klien
@@ -110,6 +102,7 @@ class ProjectResource extends Resource
             static::projectTypeField(),
             static::projectPriorityField(),
             static::projectSopField(),
+            static::projectPaperYearField(),
             static::projectDueDateField(),
             static::projectDescriptionField(),
         ];
@@ -119,7 +112,7 @@ class ProjectResource extends Resource
     {
         return Forms\Components\TextInput::make('name')
             ->required()
-            ->label('Project Name')
+            ->label('Nama proyek')->placeholder('Misalnya, Penyusunan SPT Tahunan 2026')
             ->maxLength(255)
             ->columnSpanFull();
     }
@@ -129,13 +122,12 @@ class ProjectResource extends Resource
     {
         return Select::make('client_id')
             ->required()
-            ->label('Client')
-            ->options(fn () => Client::pluck('name', 'id'))
-            ->disableOptionWhen(
-                fn(string $value): bool =>
-                Client::find($value)?->status === 'Inactive'
-            )
+            ->label('Klien')->placeholder('Cari nama klien')
             ->searchable()
+            ->getSearchResultsUsing(fn (string $search) => Client::query()->where('status', '!=', 'Inactive')
+                ->where('name', 'like', '%'.$search.'%')->orderBy('name')->limit(50)->pluck('name', 'id')->all())
+            ->options(fn () => Client::query()->where('status', '!=', 'Inactive')->orderBy('name')->limit(50)->pluck('name', 'id'))
+            ->getOptionLabelUsing(fn ($value) => Client::find($value)?->name)
             ->live()
             ->afterStateUpdated(function ($state, Forms\Set $set) {
                 // Reset PIC when client changes
@@ -145,10 +137,10 @@ class ProjectResource extends Resource
             ->columnSpan(2)
             ->createOptionForm([
                 Forms\Components\TextInput::make('name')
-                    ->label('Nama Client')
+                    ->label('Nama klien')
                     ->required()
                     ->maxLength(255)
-                    ->placeholder('Masukkan nama client baru')
+                    ->placeholder('Masukkan nama klien baru')
             ])
             ->createOptionUsing(function (array $data): int {
                 // Create client
@@ -165,8 +157,8 @@ class ProjectResource extends Resource
 
                 // Send notification to user
                 \Filament\Notifications\Notification::make()
-                    ->title('Client Baru Dibuat')
-                    ->body("Client '{$client->name}' berhasil dibuat dan Anda telah ditugaskan sebagai anggota tim.")
+                    ->title('Klien berhasil dibuat')
+                    ->body("Klien '{$client->name}' berhasil dibuat dan Anda telah ditugaskan sebagai anggota tim.")
                     ->success()
                     ->send();
 
@@ -189,11 +181,11 @@ class ProjectResource extends Resource
     public static function projectTypeField(): Select
     {
         return Select::make('type')
-            ->label('Type')
+            ->label('Jenis proyek')->placeholder('Pilih jenis proyek')->native(false)
             ->options([
-                'single' => 'On Spot',
-                'monthly' => 'Monthly',
-                'yearly' => 'Yearly',
+                'single' => 'Sekali jalan',
+                'monthly' => 'Bulanan',
+                'yearly' => 'Tahunan',
             ])
             ->required();
     }
@@ -201,161 +193,118 @@ class ProjectResource extends Resource
     public static function projectPriorityField(): Select
     {
         return Select::make('priority')
-            ->label('Priority')
+            ->label('Prioritas')->default('normal')
             ->options([
-                'urgent' => 'Urgent',
+                'urgent' => 'Mendesak',
                 'normal' => 'Normal',
-                'low' => 'Low',
+                'low' => 'Rendah',
             ])
             ->required()
             ->native(false);
     }
 
     /** Memilih SOP mengisi repeater "steps" (tahapan, tugas, dokumen wajib) dari templat SOP. */
-    public static function projectSopField(): Select
+    public static function projectSopField(bool $preserveChecklist = false): Select
     {
-        return Select::make('sop_id')
-            ->label('Standard Operating Procedure')
-            ->options(Sop::query()->pluck('name', 'id'))
-            ->searchable()
-            ->live()
-            ->afterStateUpdated(function ($state, Forms\Set $set) {
-                if (!$state) {
-                    $set('steps', []);
+        $select = Select::make('sop_id')->label('SOP proyek')->placeholder('Pilih SOP')
+            ->options(fn () => Sop::ordered()->pluck('name', 'id'))->searchable()->live()->native(false)
+            ->afterStateUpdated(function ($state, Forms\Get $get, Forms\Set $set) use ($preserveChecklist): void {
+                if ($preserveChecklist && filled($get('steps'))) {
                     return;
                 }
+                $set('steps', $state ? Sop::findOrFail($state)->projectChecklist() : []);
+            });
 
-                $sop = Sop::with(['steps.tasks', 'steps.requiredDocuments'])->find($state);
-                if (!$sop)
-                    return;
+        if ($preserveChecklist) {
+            $select->helperText(fn (Forms\Get $get) => filled($get('steps'))
+                ? 'Mengubah pilihan SOP mempertahankan checklist yang sudah terisi.' : null)
+                ->hintAction(Forms\Components\Actions\Action::make('previewTemplate')
+                    ->label('Lihat isi SOP')->icon('heroicon-o-eye')->visible(fn (Forms\Get $get) => filled($get('sop_id')))
+                    ->modalHeading(fn (Forms\Get $get) => Sop::findOrFail($get('sop_id'))->name)
+                    ->modalContent(fn (Forms\Get $get) => view('filament.resources.sops.view', [
+                        'record' => Sop::with('steps.tasks', 'steps.requiredDocuments')->findOrFail($get('sop_id')),
+                    ]))->slideOver()->modalWidth('2xl')->modalSubmitAction(false)->modalCancelActionLabel('Tutup'))
+                ->hintAction(Forms\Components\Actions\Action::make('replaceChecklist')
+                    ->label('Ganti checklist')->icon('heroicon-o-arrow-path')
+                    ->visible(fn (Forms\Get $get) => filled($get('sop_id')) && filled($get('steps')))
+                    ->requiresConfirmation()->modalHeading('Ganti seluruh checklist dengan isi SOP?')
+                    ->modalDescription('Saat proyek disimpan, tahapan lama beserta tugas, progres, dan dokumen terkait akan diganti. Pilih Batal untuk mempertahankan checklist.')
+                    ->modalSubmitActionLabel('Ganti checklist')->modalCancelActionLabel('Batal')
+                    ->action(fn (Forms\Get $get, Forms\Set $set) => $set('steps', Sop::findOrFail($get('sop_id'))->projectChecklist())));
+        }
 
-                // Jenis proyek tidak disentuh: tabel sops tidak punya kolom jenis,
-                // jadi menyalinnya dari SOP hanya mengosongkan pilihan pengguna.
+        return $select;
+    }
 
-                // Prepare steps data
-                $stepsData = $sop->steps->map(function ($step) {
-                    return [
-                        'name' => $step->name,
-                        'description' => $step->description,
-                        'order' => $step->order,
-                        'priority' => $step->priority,
-                        'tasks' => $step->tasks->map(fn($task) => [
-                            'title' => $task->title,
-                            'description' => $task->description,
-                            'requires_document' => $task->requires_document,
-                        ])->toArray(),
-                        'requiredDocuments' => $step->requiredDocuments->map(fn($doc) => [
-                            'name' => $doc->name,
-                            'description' => $doc->description,
-                            'is_required' => $doc->is_required,
-                        ])->toArray(),
-                    ];
-                })->toArray();
+    public static function projectPaperYearField(bool $whenAssigned = false): TextInput
+    {
+        $templates = [];
+        $sheets = static function (Forms\Get $get) use (&$templates): array {
+            $id = $get('sop_id');
+            if (! is_numeric($id)) {
+                return [];
+            }
+            return $templates[$id] ??= Sop::find($id)?->workingPaperDefinitions() ?? [];
+        };
 
-                $set('steps', $stepsData);
+        return TextInput::make('working_paper_year')->label('Tahun pajak kertas kerja')->integer()
+            ->minValue(1900)->maxValue(2199)->required()->default(fn () => now()->year)
+            ->afterStateHydrated(static function (TextInput $component, $state, ?Model $record) {
+                if (blank($state)) {
+                    $year = $record instanceof Project ? $record->workingPapers()->orderBy('index_code')->value('tax_year') : null;
+                    $component->state($year ?? now()->year);
+                }
             })
-            ->native(false);
+            ->visible(fn (Forms\Get $get, ?Model $record): bool =>
+                (! $whenAssigned || ! ($record instanceof Project) || (string) $record->sop_id !== (string) $get('sop_id')) && (bool) $sheets($get))
+            ->helperText(fn (Forms\Get $get) => 'Kertas kerja dari SOP: '.collect($sheets($get))
+                ->map(fn (array $sheet) => $sheet['index'].' '.$sheet['label'])->implode(', ').'. Tahun ini berlaku untuk lembar baru.')
+            ->columnSpanFull();
     }
 
     public static function projectDueDateField(): DatePicker
     {
-        return DatePicker::make('due_date')
-            ->required()
-            ->date()
-            ->afterStateHydrated(function ($state) {
-                return $state ? Carbon::parse($state)->format('d M Y') : '-';
-            })
-            ->beforeStateDehydrated(function ($state) {
-                return $state ? Carbon::parse($state)->format('Y-m-d') : null;
-            })
-            ->native(false);
+        return DatePicker::make('due_date')->label('Tenggat')->placeholder('Pilih tanggal')
+            ->required()->date()->displayFormat('d M Y')->native(false);
     }
 
     public static function projectDescriptionField(): Forms\Components\RichEditor
     {
-        return Forms\Components\RichEditor::make('description')
-            ->columnSpanFull();
+        return Forms\Components\RichEditor::make('description')->label('Brief proyek')
+            ->placeholder('Tuliskan tujuan, ruang lingkup, atau catatan untuk tim.')->columnSpanFull();
     }
 
     /** Tahapan proyek beserta tugas dan dokumen wajibnya (disimpan lewat relasi). */
     public static function projectStepsRepeater(): Repeater
     {
-        return Repeater::make('steps')
-            ->label('Project Step')
-            ->addActionLabel('Add New Step')
-            ->relationship()
+        return Repeater::make('steps')->label('Tahapan proyek')->relationship()->orderColumn('order')
+            ->defaultItems(0)->collapsed()->reorderableWithButtons()->extraAttributes(['class' => 'workflow-steps'])
+            ->itemLabel(fn (array $state) => view('filament.forms.step-label', ['state' => $state]))
+            ->addActionLabel('Tambah tahap')->addActionAlignment('start')->columnSpanFull()
             ->schema([
-                Forms\Components\TextInput::make('name')
-                    ->columnSpanFull(),
-                Forms\Components\RichEditor::make('description')
-                    ->toolbarButtons([
-                        'bold',
-                        'bulletList',
-                        'italic',
-                        'link',
-                        'orderedList',
-                        'undo',
-                        'redo',
-                    ])
-                    ->columnSpanFull(),
-                FormSection::make('Tasks')
-                    ->description('Add and manage tasks for this project step')
-                    ->collapsible()
-                    ->schema([
-                        Repeater::make('tasks')
-                            ->label('Project Task')
-                            ->relationship('tasks')
-                            ->schema([
-                                TextInput::make('title')
-                                    ->label('Task Title')
-                                    ->required(),
-                                Forms\Components\RichEditor::make('description')
-                                    ->toolbarButtons([
-                                        'bold',
-                                        'bulletList',
-                                        'italic',
-                                        'link',
-                                        'orderedList',
-                                        'undo',
-                                        'redo',
-                                    ]),
-                            ])
-                            ->collapsed()
-                            ->itemLabel(fn(array $state): ?string => $state['title'] ?? null)
-                            ->addActionLabel('Add New Task'),
-                    ]),
-                FormSection::make('Required Documents')
-                    ->description('Specify required documents for this project step')
-                    ->collapsible()
-                    ->schema([
-                        Repeater::make('requiredDocuments')
-                            ->label('Required Documents')
-                            ->relationship('requiredDocuments')
-                            ->schema([
-                                TextInput::make('name')
-                                    ->label('Documents Name')
-                                    ->required(),
-                                Forms\Components\RichEditor::make('description')
-                                    ->toolbarButtons([
-                                        'bold',
-                                        'bulletList',
-                                        'italic',
-                                        'link',
-                                        'orderedList',
-                                        'undo',
-                                        'redo',
-                                    ]),
-                            ])
-                            ->collapsed()
-                            ->itemLabel(fn(array $state): ?string => $state['name'] ?? null)
-                            ->addActionLabel('Add New Document')
-                    ])
-            ])
-            ->itemLabel(fn(array $state): ?string => $state['name'] ?? null)
-            ->orderColumn('order')
-            ->collapsed()
-            ->reorderable(false)
-            ->columnSpanFull();
+                TextInput::make('name')->label('Nama tahap')->placeholder('Misalnya, Verifikasi dokumen')
+                    ->required()->maxLength(255)->live(onBlur: true),
+                static::checklistDescription('Keterangan tahap'),
+                static::projectChecklistItems('tasks', 'Tugas', 'title', 'Nama tugas', 'Tambah tugas'),
+                static::projectChecklistItems('requiredDocuments', 'Dokumen wajib', 'name', 'Nama dokumen', 'Tambah dokumen'),
+            ]);
+    }
+
+    private static function projectChecklistItems(string $relation, string $label, string $field, string $name, string $add): Repeater
+    {
+        return Repeater::make($relation)->relationship()->label($label)->defaultItems(0)->collapsed()
+            ->extraAttributes(['class' => 'workflow-items'])->itemLabel(fn (array $state) => ($state[$field] ?? '') ?: $name)
+            ->addActionLabel($add)->addActionAlignment('start')->schema([
+                TextInput::make($field)->label($name)->placeholder($field === 'title' ? 'Misalnya, Cocokkan angka SPT' : 'Misalnya, SPT terakhir')
+                    ->required()->maxLength(255)->live(onBlur: true),
+                static::checklistDescription('Keterangan'),
+            ]);
+    }
+
+    private static function checklistDescription(string $label): Forms\Components\RichEditor
+    {
+        return Forms\Components\RichEditor::make('description')->label($label)->placeholder('Tambahkan keterangan bila diperlukan')
+            ->toolbarButtons(['bold', 'italic', 'bulletList', 'orderedList', 'link', 'undo', 'redo']);
     }
 
     /**
@@ -382,7 +331,7 @@ class ProjectResource extends Resource
         $clientUsers ??= fn (Forms\Get $get) => static::usersOfClient($get('client_id'));
 
         return Select::make('pic_id')
-            ->label('Person in Charge (PIC)')
+            ->label('Penanggung jawab (PIC)')->placeholder('Pilih penanggung jawab')
             ->options(function (Select $component) use ($clientUsers) {
                 $users = $component->evaluate($clientUsers);
 
@@ -403,8 +352,8 @@ class ProjectResource extends Resource
             ->native(false)
             ->helperText(function (Select $component) use ($clientUsers) {
                 return $component->evaluate($clientUsers)
-                    ? 'Select a Project Manager, Director, or Super Admin as PIC'
-                    : 'Please select a client first';
+                    ? 'PIC dipilih dari manajer proyek, direktur, atau super-admin yang terhubung ke klien.'
+                    : 'Pilih klien terlebih dahulu.';
             })
             ->columnSpan(2);
     }
@@ -415,11 +364,12 @@ class ProjectResource extends Resource
         $clientUsers ??= fn (Forms\Get $get) => static::usersOfClient($get('../../client_id'));
 
         return Repeater::make('userProject')
-            ->label('')
-            ->relationship()
+            ->label('Anggota tim')->defaultItems(0)->addActionAlignment('start')
+            ->extraAttributes(['class' => 'workflow-items workflow-name-items'])->relationship()
             ->schema([
                 Select::make('user_id')
-                    ->label('Member')
+                    ->label('Anggota')->hiddenLabel()->placeholder('Cari anggota tim')
+                    ->getOptionLabelUsing(fn ($value) => User::find($value)?->name)
                     ->options(function (Select $component) use ($clientUsers) {
                         $users = $component->evaluate($clientUsers);
 
@@ -441,12 +391,12 @@ class ProjectResource extends Resource
                     ->native(false)
                     ->helperText(function (Select $component) use ($clientUsers) {
                         return $component->evaluate($clientUsers)
-                            ? 'Select a user from this client'
-                            : 'Please select a client first';
+                            ? null
+                            : 'Pilih klien terlebih dahulu.';
                     })
                     ->disableOptionsWhenSelectedInSiblingRepeaterItems(),
             ])
-            ->addActionLabel('Add New Member')
+            ->addActionLabel('Tambah anggota')
             ->columnSpanFull();
     }
 
@@ -460,6 +410,7 @@ class ProjectResource extends Resource
                 $baseQuery = Project::query()
                     ->with([
                         'client',
+                        'statusRecord',
                         'pic', // Add PIC relationship to eager loading
                         'steps' => function ($query) {
                         $query->select('id', 'project_id', 'name', 'status', 'order')
@@ -511,15 +462,7 @@ class ProjectResource extends Resource
                 // table works for user-created statuses.
                 Tables\Columns\TextColumn::make('status')
                     ->badge()
-                    ->color(function ($record): string {
-                        return match ($record->statusRecord?->category) {
-                            'not_started' => 'gray',
-                            'active'      => 'warning',
-                            'done'        => 'success',
-                            'closed'      => 'danger',
-                            default       => 'gray',
-                        };
-                    })
+                    ->color(fn ($record) => \App\Support\Ui\Tone::filamentColor($record->status_tone))
                     ->sortable()
                     ->formatStateUsing(function ($state, $record) {
                         return $record->statusRecord?->label
@@ -825,10 +768,11 @@ class ProjectResource extends Resource
                             Select::make('sop_id')
                                 ->label('Pilih SOP Baru')
                                 ->options(Sop::query()->pluck('name', 'id'))
-                                ->searchable()
+                                ->searchable()->live()
                                 ->required()
                                 ->native(false)
                                 ->helperText('Pilih SOP yang akan diterapkan ke proyek yang dipilih.'),
+                            static::projectPaperYearField(),
                         ])
                         ->requiresConfirmation()
                         ->modalHeading('Ubah SOP Proyek')
@@ -852,7 +796,7 @@ class ProjectResource extends Resource
                                 return;
                             }
 
-                            \DB::transaction(function () use ($records, $targetSop, &$updatedCount, &$projectsWithProgress) {
+                            \DB::transaction(function () use ($records, $targetSop, $data, &$updatedCount, &$projectsWithProgress) {
                                 foreach ($records as $project) {
                                     // Check if project has any progress
                                     $hasProgress = $project->steps()->whereHas('tasks', function ($q) {
@@ -869,6 +813,8 @@ class ProjectResource extends Resource
                                     $project->update([
                                         'sop_id' => $targetSop->id,
                                     ]);
+
+                                    WorkingPaperSetup::applySop($project, $data['working_paper_year'] ?? null, auth()->id());
 
                                     // Delete existing steps (cascades to tasks and documents)
                                     $project->steps()->delete();
@@ -1001,7 +947,7 @@ class ProjectResource extends Resource
     }
 
     /**
-     * "Projects" plus one child item per department (and "Tanpa Departemen"),
+     * "Projects" plus its departments with open projects (including "Tanpa Departemen"),
      * each linking to the list pre-filtered with ?dept=. Filament shows the
      * children while the Projects section is the active one.
      */
@@ -1014,23 +960,25 @@ class ProjectResource extends Resource
             ->selectRaw('department_id, COUNT(*) AS total')
             ->groupBy('department_id')
             ->pluck('total', 'department_id');
+        $unassignedCount = $counts->pull('', 0);
 
         $isIndex = fn () => request()->routeIs(static::getRouteBaseName() . '.index');
         $baseUrl = static::getUrl('index');
 
         $children = \App\Models\Department::query()
+            ->whereKey($counts->keys()->all())
             ->orderBy('name')
             ->get(['id', 'name'])
             ->map(fn ($dept) => \Filament\Navigation\NavigationItem::make($dept->name)
                 ->url($baseUrl . '?dept=' . $dept->id)
-                ->badge(($counts[$dept->id] ?? 0) > 0 ? (string) $counts[$dept->id] : null, color: 'gray')
+                ->badge((string) $counts[$dept->id], color: 'gray')
                 ->isActiveWhen(fn () => $isIndex() && request()->query('dept') === (string) $dept->id))
             ->all();
 
-        if (($counts[null] ?? $counts[''] ?? 0) > 0) {
+        if ($unassignedCount > 0) {
             $children[] = \Filament\Navigation\NavigationItem::make('Tanpa Departemen')
                 ->url($baseUrl . '?dept=none')
-                ->badge((string) ($counts[null] ?? $counts['']), color: 'gray')
+                ->badge((string) $unassignedCount, color: 'gray')
                 ->isActiveWhen(fn () => $isIndex() && request()->query('dept') === 'none');
         }
 

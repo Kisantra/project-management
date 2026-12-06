@@ -112,29 +112,7 @@
                                                 default => ucfirst($userProject->role)
                                             } }}
                                         </x-filament::badge>
-                                        <x-filament::badge 
-                                            :color="match($userProject->project->status) {
-                                                'completed' => 'success',
-                                                'in_progress' => 'warning',
-                                                'draft' => 'gray',
-                                                'canceled' => 'danger',
-                                                'analysis' => 'info',
-                                                'review' => 'purple',
-                                                'completed (Not Payed Yet)' => 'orange',
-                                                default => 'primary'
-                                            }"
-                                        >
-                                            {{ match($userProject->project->status) {
-                                                'draft' => 'Draft',
-                                                'analysis' => 'Analisis',
-                                                'in_progress' => 'Sedang Berjalan',
-                                                'completed' => 'Selesai',
-                                                'review' => 'Review',
-                                                'completed (Not Payed Yet)' => 'Selesai (Belum Dibayar)',
-                                                'canceled' => 'Dibatalkan',
-                                                default => ucfirst($userProject->project->status)
-                                            } }}
-                                        </x-filament::badge>
+                                        <x-kis.badge :tone="$userProject->project->status_tone" dot>{{ $userProject->project->client_status_label }}</x-kis.badge>
                                     </div>
                                 </div>
                             </div>

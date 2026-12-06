@@ -7,16 +7,6 @@
     <div class="grid grid-cols-1 gap-6 2xl:grid-cols-2">
         @foreach($projectCollection as $project)
         @php
-            $statusConfig = [
-                'draft' => ['label' => 'Draft', 'class' => 'bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300', 'rail' => 'bg-gray-400', 'icon' => 'heroicon-o-pencil-square'],
-                'analysis' => ['label' => 'Analysis', 'class' => 'bg-violet-100 text-violet-700 dark:bg-violet-900/40 dark:text-violet-300', 'rail' => 'bg-violet-500', 'icon' => 'heroicon-o-magnifying-glass-circle'],
-                'in_progress' => ['label' => 'In Progress', 'class' => 'bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300', 'rail' => 'bg-blue-500', 'icon' => 'heroicon-o-arrow-path'],
-                'review' => ['label' => 'Review', 'class' => 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300', 'rail' => 'bg-amber-500', 'icon' => 'heroicon-o-eye'],
-                'completed' => ['label' => 'Completed', 'class' => 'bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300', 'rail' => 'bg-green-500', 'icon' => 'heroicon-o-check-circle'],
-                'completed (Not Payed Yet)' => ['label' => 'Not Paid', 'class' => 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/40 dark:text-yellow-300', 'rail' => 'bg-yellow-500', 'icon' => 'heroicon-o-banknotes'],
-                'canceled' => ['label' => 'Canceled', 'class' => 'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300', 'rail' => 'bg-red-500', 'icon' => 'heroicon-o-x-circle'],
-            ];
-
             $typeLabels = [
                 'single' => 'On Spot',
                 'monthly' => 'Monthly',
@@ -29,7 +19,6 @@
                 'low' => ['label' => 'Low', 'class' => 'bg-slate-50 text-slate-600 ring-slate-600/10 dark:bg-slate-900/40 dark:text-slate-300 dark:ring-slate-400/20'],
             ];
 
-            $statusConf = $statusConfig[$project->status] ?? $statusConfig['draft'];
             $priorityConf = $priorityConfig[$project->priority] ?? $priorityConfig['normal'];
             $typeLabel = $typeLabels[$project->type] ?? ucfirst($project->type ?? 'On Spot');
             $dueDate = $project->due_date ? \Carbon\Carbon::parse($project->due_date) : null;
@@ -79,10 +68,7 @@
                 <div class="flex min-w-0 items-start justify-between gap-4">
                     <div class="min-w-0">
                         <div class="mb-3 flex flex-wrap items-center gap-2">
-                            <span class="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium {{ $statusConf['class'] }}">
-                                <x-filament::icon :icon="$statusConf['icon']" class="h-3.5 w-3.5" />
-                                {{ $statusConf['label'] }}
-                            </span>
+                            <x-kis.badge :tone="$project->status_tone" dot>{{ $project->status_label }}</x-kis.badge>
                             <span class="inline-flex items-center rounded-md px-2.5 py-1 text-xs font-medium ring-1 ring-inset {{ $priorityConf['class'] }}">
                                 {{ $priorityConf['label'] }} Priority
                             </span>
@@ -128,7 +114,7 @@
                         <span class="text-lg font-semibold text-gray-900 dark:text-white">{{ $progress }}%</span>
                     </div>
                     <div class="mt-3 h-2 overflow-hidden rounded-full bg-gray-200 dark:bg-gray-700">
-                        <div class="h-full rounded-full {{ $statusConf['rail'] }}" style="width: {{ $progress }}%"></div>
+                        <div class="h-full rounded-full" data-kis-tone="{{ $project->status_tone }}" style="background: var(--s-color); width: {{ $progress }}%"></div>
                     </div>
                 </div>
 

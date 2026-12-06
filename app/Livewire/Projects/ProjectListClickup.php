@@ -6,6 +6,7 @@ use App\Filament\Resources\ProjectResource;
 use App\Models\Client;
 use App\Models\Project;
 use App\Models\ProjectStatus;
+use App\Support\Ui\Tone;
 use App\Models\SubmittedDocument;
 use App\Models\User;
 use App\Models\UserProject;
@@ -369,11 +370,11 @@ class ProjectListClickup extends Component implements HasActions, HasForms
         'low' => ['label' => 'Low', 'tone' => 'neutral', 'color' => '#485156', 'bg' => '#ebf2f4'],
     ];
 
-    public const STEP_STATUSES = [
-        'pending' => ['label' => 'Pending', 'tone' => 'neutral', 'color' => '#485156', 'bg' => '#ebf2f4'],
-        'in_progress' => ['label' => 'In Progress', 'tone' => 'blue', 'color' => '#10657f', 'bg' => '#dff4fe'],
-        'waiting_for_documents' => ['label' => 'Waiting Docs', 'tone' => 'outline', 'color' => '#10657f', 'bg' => 'transparent'],
-        'completed' => ['label' => 'Completed', 'tone' => 'blue', 'color' => '#10657f', 'bg' => '#dff4fe'],
+    public const STEP_LABELS = [
+        'pending' => 'Pending',
+        'in_progress' => 'In Progress',
+        'waiting_for_documents' => 'Waiting Docs',
+        'completed' => 'Completed',
     ];
 
     public const TYPES = [
@@ -525,26 +526,18 @@ class ProjectListClickup extends Component implements HasActions, HasForms
      */
     public function getStatusMapProperty(): array
     {
-        // Cached — statuses change very rarely (only via the status manager page).
-        return \Illuminate\Support\Facades\Cache::remember(
-            'project_list_status_map',
-            now()->addSeconds(60),
-            fn () => \App\Models\ProjectStatus::ordered()
-                ->get()
-                ->mapWithKeys(fn ($s) => [
-                    $s->key => [
-                        'label'      => $s->label,
-                        'tone'       => \App\Support\Ui\Tone::forProjectStatus($s),
-                        'color'      => $s->tone_swatch['color'],
-                        'bg'         => $s->tone_swatch['bg'],
-                        'shape'      => $s->shape,
-                        'category'   => $s->category,
-                        'sort_order' => $s->sort_order,
-                        'is_system'  => $s->is_system,
-                    ],
-                ])
-                ->toArray(),
-        );
+        return ProjectStatus::ordered()->get()->mapWithKeys(function (ProjectStatus $status): array {
+            $tone = Tone::forProjectStatus($status);
+
+            return [$status->key => [
+                'label' => $status->label,
+                'tone' => $tone,
+                'shape' => $status->shape,
+                'category' => $status->category,
+                'sort_order' => $status->sort_order,
+                'is_system' => $status->is_system,
+            ] + Tone::swatch($tone)];
+        })->all();
     }
 
     /**
@@ -1323,10 +1316,22 @@ class ProjectListClickup extends Component implements HasActions, HasForms
     public function getGroupLabel(string $key): string
     {
         return match ($this->groupBy) {
-            'status' => $this->statusMap[$key]['label'] ?? ucfirst($key),
+            'status' => $this->statusMap[$key]['label'] ?? $this->fallbackStatus($key)['label'],
             'priority' => self::PRIORITIES[$key]['label'] ?? ucfirst($key),
             default => $key ?: 'Other',
         };
+    }
+
+    public function fallbackStatus(?string $key): array
+    {
+        $tone = Tone::forWorkflowKey($key);
+
+        return ['label' => filled($key) ? ucwords(str_replace('_', ' ', $key)) : 'Tanpa status', 'tone' => $tone, 'shape' => 'empty'] + Tone::swatch($tone);
+    }
+
+    public function updatedNewStatusCategory(string $category): void
+    {
+        $this->newStatusTone = Tone::defaultForProjectStatus($category, $this->newStatusShape);
     }
 
     public function getGroupColor(string $key): array
@@ -1337,7 +1342,7 @@ class ProjectListClickup extends Component implements HasActions, HasForms
         $primary = ['tone' => 'blue', 'color' => '#10657f', 'bg' => '#dff4fe'];
 
         return match ($this->groupBy) {
-            'status'   => $this->statusMap[$key] ?? $primary,
+            'status'   => $this->statusMap[$key] ?? $this->fallbackStatus($key),
             'priority' => self::PRIORITIES[$key] ?? $primary,
             default    => $primary,
         };

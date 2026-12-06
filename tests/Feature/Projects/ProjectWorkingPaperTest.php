@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Projects;
 
+use App\Livewire\Projects\Components\ProjectClientLegal;
 use App\Livewire\Projects\Components\ProjectWorkingPaper;
 use App\Models\CaseEvidence;
 use App\Models\CaseIssue;
@@ -62,7 +63,15 @@ class ProjectWorkingPaperTest extends TestCase
         $rev = $paper->revisions()->first();
         Storage::disk('local')->put('example.txt', 'versi baru');
         $this->assertSame('versi pertama', Storage::disk('local')->get($rev->snapshot['points'][0]['evidence'][0]['archive']['path']));
+        $source = route('projects.explanation.file', [$this->project, $point->id, $file->id]);
+        $this->assertSame('versi pertama', $this->get($source)->assertOk()->baseResponse->getFile()->getContent());
         $page->call('revise')->call('showRevision', $rev->id)->call('download', $file->id)->assertFileDownloaded('Lampiran.txt');
+        $page->assertSee($source.'/'.$rev->id)->assertSee('Pratinjau B-1 · Lampiran');
+        $this->assertSame('versi baru', $this->get($source)->assertOk()->baseResponse->getFile()->getContent());
+        $point->evidence()->detach($file->id);
+        $this->get($source)->assertNotFound();
+        $this->assertSame('versi pertama', $this->get($source.'/'.$rev->id)->assertOk()->baseResponse->getFile()->getContent());
+        $this->get(route('projects.explanation.file', [$this->project, $point->id + 1, $file->id, $rev->id]))->assertNotFound();
         $page->call('editPoint', $point->id)->assertForbidden();
     }
 
@@ -272,7 +281,9 @@ class ProjectWorkingPaperTest extends TestCase
             'original_filename' => 'Bukti simulasi.pdf', 'status' => 'valid', 'user_id' => null,
         ]));
         $this->get(route('filament.admin.resources.projects.view', $this->project))
-            ->assertOk()->assertSee('Kertas Kerja')->assertSee('Diunggah oleh Sistem');
+            ->assertOk()->assertSee('Kertas Kerja')->assertSeeLivewire(ProjectClientLegal::class);
+        Livewire::test(ProjectClientLegal::class, ['project' => $this->project])
+            ->set('section', 'files')->assertSee('Bukti simulasi.pdf')->assertSee('Diunggah oleh Sistem');
     }
 
     public function test_client_and_unassigned_staff_cannot_write(): void

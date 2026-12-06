@@ -2,176 +2,140 @@
 
 namespace App\Livewire\Projects\Components;
 
-use Livewire\Component;
 use App\Models\Project;
+use App\Models\Task;
 use App\Models\User;
+use App\Support\Access\PathPermission;
+use Filament\Actions\Action;
+use Filament\Actions\Concerns\InteractsWithActions;
+use Filament\Actions\Contracts\HasActions;
+use Filament\Forms\Components\CheckboxList;
+use Filament\Forms\Concerns\InteractsWithForms;
+use Filament\Forms\Contracts\HasForms;
 use Filament\Notifications\Notification;
-use Illuminate\Support\Facades\Route;
+use Illuminate\Contracts\View\View;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\Computed;
+use Livewire\Component;
 
-class ProjectMember extends Component
+class ProjectMember extends Component implements HasActions, HasForms
 {
-    public Project $project;
-    public $search = '';
-    public $selectedRole = null;
+    use InteractsWithActions, InteractsWithForms;
 
-    public function mount(Project $project)
+    public Project $project;
+
+    private function canManage(): bool
     {
-        $this->project = $project;
+        $user = auth()->user();
+
+        return PathPermission::allows($user, 'projects/'.$this->project->id) && ! $user->hasRole(['staff', 'client']);
     }
 
-    public function getUsersProperty()
+    private function assignableUsers(): Builder
     {
-        return $this->project->userProject()
-            ->with(['user'])
-            ->get()
-            ->unique('user_id') // the pivot can hold the same user twice; show each person once
-            ->values()
-            ->map(function ($userProject) {
-                $user = $userProject->user;
-                return [
-                    'id' => $user->id,
-                    'name' => $user->name,
-                    'email' => $user->email,
-                    'avatar' => "https://ui-avatars.com/api/?name=" . urlencode($user->name) . "&color=7F9CF5&background=EBF4FF",
-                    'comments_count' => $user->comments()
-                        ->whereHasMorph('commentable', ['App\Models\Task'], function ($query) {
-                            $query->whereIn('project_step_id', $this->project->steps->pluck('id'));
-                        })->count(),
-                    'documents_count' => $user->submittedDocuments()
-                        ->whereHas('requiredDocument.projectStep', function ($query) {
-                            $query->where('project_id', $this->project->id);
-                        })->count(),
-                    'last_active' => $user->comments()
-                        ->whereHasMorph('commentable', ['App\Models\Task'], function ($query) {
-                            $query->whereIn('project_step_id', $this->project->steps->pluck('id'));
-                        })
-                        ->latest()
-                        ->first()?->created_at?->locale('id')->diffForHumans(),
-                ];
+        $actor = auth()->user();
+
+        return User::query()->where('status', 'active')
+            ->whereDoesntHave('roles', fn ($roles) => $roles->where('name', 'client'))
+            ->when(! $actor->hasRole('super-admin'), fn ($users) => $users->whereHas('userClients',
+                fn ($clients) => $clients->whereIn('client_id', $actor->userClients()->select('client_id'))));
+    }
+
+    #[Computed]
+    public function candidates(): Collection
+    {
+        abort_unless($this->canManage(), 403);
+
+        return $this->assignableUsers()
+            ->whereDoesntHave('userProjects', fn ($assignments) => $assignments->where('project_id', $this->project->id))
+            ->orderBy('name')->orderBy('id')->get(['id', 'name', 'email', 'avatar_url']);
+    }
+
+    public function addMembersAction(): Action
+    {
+        return Action::make('addMembers')
+            ->label('Tambah anggota')->icon('heroicon-m-user-plus')
+            ->visible(fn () => $this->canManage())
+            ->modalHeading('Tambah anggota tim')->modalDescription($this->project->name)
+            ->modalWidth('lg')->modalSubmitActionLabel('Tambahkan')->modalCancelActionLabel('Batal')
+            ->modalSubmitAction(fn ($action) => $action->disabled($this->candidates->isEmpty()))
+            ->modalFooterActionsAlignment('end')
+            ->form([
+                CheckboxList::make('user_ids')->label('Pilih anggota')->required()
+                    ->validationMessages(['required' => 'Pilih setidaknya satu anggota.'])
+                    ->nestedRecursiveRules(['integer', 'distinct'])
+                    ->options(fn () => $this->candidates->pluck('name', 'id')->all())
+                    ->view('livewire.projects.components.project-team-picker',
+                        fn () => ['people' => $this->candidates, 'multiple' => true]),
+            ])
+            ->action(function (array $data): void {
+                $added = DB::transaction(function () use ($data) {
+                    $project = Project::lockForUpdate()->findOrFail($this->project->id);
+                    $users = $this->assignableUsers()->whereKey($data['user_ids'])->get();
+                    if ($users->count() !== count($data['user_ids'])) {
+                        throw ValidationException::withMessages([
+                            'mountedActionsData.0.user_ids' => 'Pilihan anggota sudah berubah. Periksa kembali daftar pengguna.',
+                        ]);
+                    }
+
+                    $newMembers = $users->filter(fn (User $user) => $project->userProject()->firstOrCreate(
+                        ['user_id' => $user->id], ['assigned_date' => today()]
+                    )->wasRecentlyCreated);
+                    $this->notifyMembers($newMembers, true);
+
+                    return $newMembers->count();
+                });
+
+                Notification::make()->success()->title($added === 0
+                    ? 'Anggota yang dipilih sudah ada di tim'
+                    : $added.' anggota ditambahkan')->send();
+                $this->dispatch('refresh');
             });
     }
 
-    public function getAvailableUsersProperty()
+    public function removeMemberAction(): Action
     {
-        if (auth()->user()->hasRole('staff')) {
-            return collect();
-        }
-
-        return User::query()
-            ->whereDoesntHave('userProjects', function ($query) {
-                $query->where('project_id', $this->project->id);
-            })
-            ->when(!auth()->user()->hasRole('super-admin'), function ($query) {
-                $query->whereHas('userClients', function ($q) {
-                    $q->whereIn('client_id', auth()->user()->userClients->pluck('client_id'));
-                });
-            })
-            ->when($this->search, function ($query) {
-                $query->where(function ($q) {
-                    $q->where('name', 'like', "%{$this->search}%")
-                        ->orWhere('email', 'like', "%{$this->search}%");
-                });
-            })
-            ->get();
+        return Action::make('removeMember')->label('Keluarkan dari tim')->color('danger')
+            ->visible(fn () => $this->canManage())
+            ->requiresConfirmation()->modalHeading('Keluarkan anggota tim?')
+            ->modalDescription(fn (array $arguments) => $this->project->users()->whereKey($arguments['user'] ?? 0)->value('name').' akan dikeluarkan dari tim proyek ini.')
+            ->modalSubmitActionLabel('Keluarkan')->modalCancelActionLabel('Batal')
+            ->databaseTransaction()
+            ->action(function (array $arguments): void {
+                $user = $this->project->users()->whereKey($arguments['user'] ?? 0)->first();
+                if ($user && $this->project->userProject()->where('user_id', $user->id)->delete()) {
+                    $this->notifyMembers(collect([$user]), false);
+                    Notification::make()->title('Anggota dikeluarkan dari tim')->success()->send();
+                }
+                $this->dispatch('refresh');
+            });
     }
 
-    public function addUserToProject($userId)
+    private function notifyMembers(Collection $users, bool $added): void
     {
-        if (auth()->user()->hasRole('staff')) {
-            return;
-        }
-
-        try {
-            $this->project->userProject()->create([
-                'user_id' => $userId
-            ]);
-
-            // Dapatkan detail user dan project
-            $addedUser = User::find($userId);
-            $client = $this->project->client;
-
-            // Buat notifikasi untuk user yang ditambahkan
-            $notification = Notification::make()
-                ->title('Penugasan Proyek')
-                ->body(sprintf(
-                    "<strong>Klien:</strong> %s<br><strong>Proyek:</strong> %s<br><strong>Ditugaskan oleh:</strong> %s",
-                    $client->name,
-                    $this->project->name,
-                    auth()->user()->name
-                ))
-                ->success();
-
-            // Kirim ke user yang baru ditambahkan
-            $notification->sendToDatabase($addedUser)->broadcast($addedUser)->persistent();
-
-            // Notifikasi UI untuk user saat ini
-            Notification::make()
-                ->title('Anggota berhasil ditambahkan')
-                ->success()
-                ->send();
-
-            $this->dispatch('refresh');
-            $this->dispatch('close-modal');
-
-        } catch (\Exception $e) {
-            Notification::make()
-                ->title('Gagal menambahkan anggota')
-                ->danger()
-                ->send();
-        }
+        Notification::make()
+            ->title($added ? 'Penugasan Proyek' : 'Penghapusan dari Proyek')
+            ->status($added ? 'success' : 'warning')
+            ->body(e(auth()->user()->name).($added ? ' menambahkan Anda ke proyek ' : ' mengeluarkan Anda dari proyek ')
+                .e($this->project->name).' ('.e($this->project->client?->name).').')
+            ->sendToDatabase($users)->broadcast($users);
     }
 
-    public function removeMember($userId)
+    public function render(): View
     {
-        if (auth()->user()->hasRole('staff')) {
-            return;
-        }
+        $comments = fn (Builder $query) => $query->whereHasMorph('commentable', [Task::class],
+            fn ($tasks) => $tasks->whereIn('project_step_id', $this->project->steps()->select('id')));
+        $members = $this->project->teamMembers()->with('department:id,name')
+            ->withCount(['authoredComments as comments_count' => $comments,
+                'submittedDocuments' => fn ($docs) => $docs->whereHas('requiredDocument.projectStep',
+                    fn ($steps) => $steps->where('project_id', $this->project->id))])
+            ->withMax(['authoredComments as last_comment_at' => $comments], 'created_at')
+            ->withCasts(['last_comment_at' => 'datetime'])
+            ->orderBy('users.name')->orderBy('users.id')->get()->groupBy('id');
 
-        try {
-            // Dapatkan detail user sebelum dihapus
-            $removedUser = User::find($userId);
-            $client = $this->project->client;
-
-            $this->project->userProject()
-                ->where('user_id', $userId)
-                ->delete();
-
-            // Buat notifikasi untuk user yang dihapus
-            $notification = Notification::make()
-                ->title('Penghapusan dari Proyek')
-                ->body(sprintf(
-                    "<strong>Klien:</strong> %s<br><strong>Proyek:</strong> %s<br><strong>Dihapus oleh:</strong> %s<br><strong>Tanggal Penghapusan:</strong> %s",
-                    $client->name,
-                    $this->project->name,
-                    auth()->user()->name,
-                    now()->format('d M Y H:i')
-                ))
-                ->warning();
-
-            // Kirim ke user yang dihapus
-            $notification->sendToDatabase($removedUser)->broadcast($removedUser)->persistent();
-
-            // Notifikasi UI untuk user saat ini
-            Notification::make()
-                ->title('Anggota berhasil dihapus')
-                ->success()
-                ->send();
-
-            $this->dispatch('refresh');
-
-        } catch (\Exception $e) {
-            Notification::make()
-                ->title('Gagal menghapus anggota')
-                ->danger()
-                ->send();
-        }
-    }
-
-    public function render()
-    {
-        return view('livewire.projects.components.project-member', [
-            'users' => $this->users,
-            'availableUsers' => $this->availableUsers
-        ]);
+        return view('livewire.projects.components.project-member', ['members' => $members, 'canManage' => $this->canManage()]);
     }
 }

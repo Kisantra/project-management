@@ -2,7 +2,6 @@
     use App\Livewire\Projects\ProjectListClickup;
     // $statuses is passed in via render() — pulled from the project_statuses table.
     $priorities = ProjectListClickup::PRIORITIES;
-    $stepStatuses = ProjectListClickup::STEP_STATUSES;
 @endphp
 
 <div class="cu-root" wire:poll.visible.60s>
@@ -131,8 +130,8 @@
                             @foreach ($statuses as $key => $meta)
                                 <label class="cu-dropdown-item">
                                     <input type="checkbox" wire:model.live="statusFilter" value="{{ $key }}">
-                                    <span class="cu-pill" style="color: {{ $meta['color'] }}; background: {{ $meta['bg'] }}">
-                                        <span class="cu-pill-dot" style="background: {{ $meta['color'] }}"></span>
+                                    <span class="cu-pill kis-tone-surface" data-kis-tone="{{ $meta['tone'] }}">
+                                        <span class="cu-pill-dot" style="background: currentColor"></span>
                                         {{ $meta['label'] }}
                                     </span>
                                 </label>
@@ -437,18 +436,6 @@
     @else
         @php
             $prevCategory = null;
-            $categoryDisplayLabels = [
-                'not_started' => 'Not Started',
-                'active'      => 'Active',
-                'done'        => 'Done',
-                'closed'      => 'Closed',
-            ];
-            $categoryDisplayColors = [
-                'not_started' => '#626a6f',
-                'active'      => '#157a9c',
-                'done'        => '#10657f',
-                'closed'      => '#626a6f',
-            ];
         @endphp
         @foreach ($grouped as $groupKey => $groupData)
             @php
@@ -462,8 +449,8 @@
             {{-- Parent category section header (only when grouping by status) --}}
             @if ($showCategoryHeader)
                 <div class="cu-cat-header">
-                    <span class="cu-cat-dot" style="background: {{ $categoryDisplayColors[$currentCategory] ?? '#626a6f' }};"></span>
-                    <span class="cu-cat-label">{{ $categoryDisplayLabels[$currentCategory] ?? ucfirst($currentCategory) }}</span>
+                    <span class="cu-cat-dot" data-kis-tone="{{ \App\Support\Ui\Tone::defaultForProjectStatus($currentCategory, null) }}" style="background: var(--s-color)"></span>
+                    <span class="cu-cat-label">{{ \App\Models\ProjectStatus::CATEGORIES[$currentCategory] ?? ucfirst($currentCategory) }}</span>
                     <span class="cu-cat-rule"></span>
                 </div>
                 @php $prevCategory = $currentCategory; @endphp
@@ -488,7 +475,7 @@
 
             @foreach ($groupData['visible'] as $project)
                 @php
-                    $statusMeta = $statuses[$project->status] ?? ['label' => ucfirst($project->status), 'color' => '#626a6f', 'bg' => '#ebf2f4', 'shape' => 'empty'];
+                    $statusMeta = $statuses[$project->status] ?? $this->fallbackStatus($project->status);
                     $priorityMeta = $priorities[$project->priority] ?? ['label' => ucfirst($project->priority), 'color' => '#8b9497', 'bg' => '#ebf2f4'];
                     $hasSteps = $project->steps_count > 0;
                     $progress = $project->steps_count > 0
@@ -589,7 +576,7 @@
                                 <button type="button"
                                         @click="open = !open"
                                         class="cu-status-badge"
-                                        title="Change status"
+                                        title="Ubah status {{ $statusMeta['label'] }}" :aria-expanded="open"
                                         data-kis-tone="{{ $statusMeta['tone'] ?? 'neutral' }}">
                                     <span class="cu-status-badge-icon">
                                         @include('livewire.projects.partials.status-shape', ['shape' => $statusMeta['shape'] ?? 'empty', 'color' => $statusMeta['color'], 'tone' => $statusMeta['tone'] ?? null, 'size' => 12])
@@ -851,7 +838,7 @@
                         "
                      @endif
                      >
-                <header class="cu-kb-col-head" style="--col-color: {{ $col['color'] ?? 'var(--cu-line-strong)' }};">
+                <header class="cu-kb-col-head" @if(isset($col['tone'])) data-kis-tone="{{ $col['tone'] }}" @endif style="--col-color: var(--s-color, {{ $col['color'] ?? 'var(--cu-line-strong)' }});">
                     <span class="cu-kb-col-marker">
                         @if ($groupBy === 'status' && isset($col['shape']))
                             @include('livewire.projects.partials.status-shape', ['shape' => $col['shape'], 'color' => $col['color'], 'tone' => $col['tone'] ?? null, 'size' => 12])
@@ -882,7 +869,7 @@
                                 'none'     => null,
                                 default    => $project->status,
                             };
-                            $projStatusMeta = $statuses[$project->status] ?? null;
+                            $projStatusMeta = $statuses[$project->status] ?? $this->fallbackStatus($project->status);
                         @endphp
                         <article class="cu-kb-card"
                                  wire:key="kb-{{ $project->id }}-{{ $colId }}"
@@ -994,10 +981,10 @@
             $smGrouped    = $smStatuses->groupBy('category');
             $smShapes     = \App\Models\ProjectStatus::SHAPES;
             $smCatMeta    = [
-                'not_started' => ['label' => 'Belum Dimulai', 'bg' => '#ebf2f4', 'color' => '#485156'],
-                'active'      => ['label' => 'Aktif',         'bg' => '#eef9fd', 'color' => '#10657f'],
-                'done'        => ['label' => 'Selesai',       'bg' => '#eef9fd', 'color' => '#10657f'],
-                'closed'      => ['label' => 'Ditutup',       'bg' => '#ebf2f4', 'color' => '#485156'],
+                'not_started' => ['label' => 'Belum Dimulai'],
+                'active'      => ['label' => 'Aktif'],
+                'done'        => ['label' => 'Selesai'],
+                'closed'      => ['label' => 'Ditutup'],
             ];
         @endphp
         <div class="cu-sm-overlay" wire:keydown.escape.window="closeStatusManager">
@@ -1033,7 +1020,7 @@
                             @php $catStatuses = $smGrouped->get($catKey, collect()); @endphp
                             @if ($catStatuses->isNotEmpty())
                                 <div class="cu-sm-cat-sep">
-                                    <span class="cu-sm-cat-sep-badge" style="background:{{ $catInfo['bg'] }}; color:{{ $catInfo['color'] }};">
+                                    <span class="cu-sm-cat-sep-badge kis-tone-surface" data-kis-tone="{{ \App\Support\Ui\Tone::defaultForProjectStatus($catKey, null) }}">
                                         {{ strtoupper($catInfo['label']) }}
                                     </span>
                                     <span class="cu-sm-cat-sep-rule"></span>
@@ -1048,7 +1035,7 @@
                                         <div class="cu-sm-td" style="flex:1; overflow:visible;">
                                             @if ($isEditing)
                                                 <div class="cu-sm-inline-edit">
-                                                    <div class="cu-sm-inline-tones" role="radiogroup" aria-label="Nada">
+                                                    <div class="cu-sm-inline-tones" role="radiogroup" aria-label="Warna status">
                                                         @foreach (\App\Support\Ui\Tone::LABELS as $toneKey => $toneMeta)
                                                             <label class="cu-sm-tone-dot {{ $editTone === $toneKey ? 'is-selected' : '' }}" data-kis-tone="{{ $toneKey }}" title="{{ $toneMeta['label'] }}: {{ $toneMeta['hint'] }}">
                                                                 <input type="radio" wire:model.live="editTone" value="{{ $toneKey }}" class="sr-only">
@@ -1136,14 +1123,14 @@
                             </div>
                             <div class="cu-sm-field">
                                 <label class="cu-sm-label">Kategori</label>
-                                <select wire:model="newStatusCategory" class="cu-sm-select">
+                                <select wire:model.live="newStatusCategory" class="cu-sm-select">
                                     @foreach ($smCatMeta as $key => $info)
                                         <option value="{{ $key }}">{{ $info['label'] }}</option>
                                     @endforeach
                                 </select>
                             </div>
                             <div class="cu-sm-field">
-                                <span class="cu-sm-label" id="cu-sm-tone-label">Nada</span>
+                                <span class="cu-sm-label" id="cu-sm-tone-label">Warna status</span>
                                 <div class="cu-sm-tones" role="radiogroup" aria-labelledby="cu-sm-tone-label">
                                     @foreach (\App\Support\Ui\Tone::LABELS as $toneKey => $toneMeta)
                                         <label class="cu-sm-tone {{ $newStatusTone === $toneKey ? 'is-selected' : '' }}" title="{{ $toneMeta['hint'] }}">
@@ -1247,7 +1234,7 @@
         @else
         @php
             $p = $this->viewingProject;
-            $pStatusMeta = $statuses[$p->status] ?? ['label' => ucfirst($p->status), 'color' => '#626a6f', 'bg' => '#ebf2f4', 'shape' => 'empty'];
+            $pStatusMeta = $statuses[$p->status] ?? $this->fallbackStatus($p->status);
             $pPriorityMeta = $priorities[$p->priority] ?? ['label' => ucfirst($p->priority), 'color' => '#8b9497', 'bg' => '#ebf2f4'];
             $pProgress = $p->steps_count > 0
                 ? round(($p->steps_completed_count / $p->steps_count) * 100)
@@ -1447,13 +1434,13 @@
                                 <ol class="cu-pv-steps">
                                     @foreach ($p->steps as $step)
                                         @php
-                                            $stepMeta = $stepStatuses[$step->status] ?? ['label' => ucfirst($step->status), 'color' => '#626a6f'];
+                                            $stepLabel = ProjectListClickup::STEP_LABELS[$step->status] ?? ucfirst((string) $step->status);
                                             $stepDone = $step->status === 'completed';
                                             $hasDocs = $step->requiredDocuments && $step->requiredDocuments->isNotEmpty();
                                         @endphp
-                                        <li class="cu-pv-step {{ $stepDone ? 'is-done' : '' }}">
+                                        <li data-kis-tone="{{ \App\Support\Ui\Tone::forWorkflowKey($step->status) }}" class="cu-pv-step {{ $stepDone ? 'is-done' : '' }}">
                                             <div class="cu-pv-step-row">
-                                                <span class="cu-pv-step-marker {{ $stepDone ? 'is-done' : '' }}" style="--m-color: {{ $stepMeta['color'] }};">
+                                                <span class="cu-pv-step-marker {{ $stepDone ? 'is-done' : '' }}">
                                                     @if ($stepDone)
                                                         <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
                                                     @endif
@@ -1465,7 +1452,7 @@
                                                         {{ $step->requiredDocuments->count() }}
                                                     </span>
                                                 @endif
-                                                <span class="cu-pv-step-state" style="color: {{ $stepMeta['color'] }};">{{ $stepMeta['label'] }}</span>
+                                                <span class="cu-pv-step-state kis-tone-ink">{{ $stepLabel }}</span>
                                             </div>
                                             @if ($hasDocs)
                                                 <div class="cu-pv-step-docs">
@@ -4290,17 +4277,17 @@
         width: 18px;
         height: 18px;
         border-radius: 50%;
-        border: 1.5px solid var(--m-color, var(--cu-line-strong));
+        border: 1.5px solid var(--s-color, var(--cu-line-strong));
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        color: var(--m-color, var(--cu-line-strong));
+        color: var(--s-color, var(--cu-line-strong));
         transition: background 150ms, color 150ms;
     }
     .cu-pv-step-marker.is-done {
-        background: var(--m-color, var(--cu-accent));
-        border-color: var(--m-color, var(--cu-accent));
-        color: white;
+        background: var(--s-color, var(--cu-accent));
+        border-color: var(--s-color, var(--cu-accent));
+        color: var(--kis-shape-cutout, white);
     }
     .cu-pv-step-text {
         font-size: 13px;

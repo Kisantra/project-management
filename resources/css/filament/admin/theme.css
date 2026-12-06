@@ -1,6 +1,12 @@
 @import '/vendor/filament/filament/resources/css/theme.css';
 @import '../../../../vendor/kenepa/banner/resources/css/index.css';
 @import './working-paper.css';
+@import './project-team.css';
+@import './project-summary.css';
+@import './home-dashboard.css';
+@import './workflow-editor.css';
+@import './sop-legal-documents.css';
+@import './project-legal.css';
 @import './client-portal/shell.css';
 @import './client-portal/overview.css';
 @import './client-portal/projects.css';
@@ -324,61 +330,48 @@
     box-shadow: inset 0 0 0 1px rgba(var(--danger-300), 0.24);
 }
 
-/*
- * The same tones as custom properties, for older markup that paints itself
- * from --s-color / --s-bg (project list status pills, status-shape icons):
- * put data-kis-tone="blue|outline|neutral|red" on the element.
- */
-[data-kis-tone='blue'] {
-    --s-color: rgb(var(--primary-700));
-    --s-bg: rgb(var(--primary-100));
+/* Project charts, badges and status pickers share the same theme-aware foreground. */
+:root {
+    --kis-status-blue: rgb(var(--primary-700));
+    --kis-status-outline: var(--kis-status-blue);
+    --kis-status-neutral: rgb(var(--gray-600));
+    --kis-status-red: rgb(var(--danger-700));
+    --kis-status-green: #166534;
+    --kis-status-amber: #854d0e;
+    --kis-status-green-bg: #eaf7ee;
+    --kis-status-amber-bg: #fff5dc;
 }
-
-[data-kis-tone='outline'] {
-    --s-color: rgb(var(--primary-700));
-    --s-bg: white;
+.dark {
+    --kis-status-blue: rgb(var(--primary-300));
+    --kis-status-neutral: rgb(var(--gray-300));
+    --kis-status-red: rgb(var(--danger-300));
+    --kis-status-green: #91e3ac;
+    --kis-status-amber: #f6ce80;
+    --kis-status-green-bg: #163429;
+    --kis-status-amber-bg: #382e1d;
+    --kis-shape-cutout: #152025;
 }
-
-[data-kis-tone='neutral'] {
-    --s-color: rgb(var(--gray-600));
-    --s-bg: rgb(var(--gray-100));
+[data-kis-tone='blue']    { --s-color: var(--kis-status-blue); --s-bg: rgb(var(--primary-100)); }
+[data-kis-tone='outline'] { --s-color: var(--kis-status-outline); --s-bg: transparent; }
+[data-kis-tone='neutral'] { --s-color: var(--kis-status-neutral); --s-bg: rgb(var(--gray-100)); }
+[data-kis-tone='red']     { --s-color: var(--kis-status-red); --s-bg: rgb(var(--danger-50)); }
+[data-kis-tone='green'], .kis-badge--green { --s-color: var(--kis-status-green); --s-bg: var(--kis-status-green-bg); }
+[data-kis-tone='amber'], .kis-badge--amber { --s-color: var(--kis-status-amber); --s-bg: var(--kis-status-amber-bg); }
+.dark [data-kis-tone='blue']    { --s-bg: rgba(var(--primary-500), 0.16); }
+.dark [data-kis-tone='neutral'] { --s-bg: rgb(255 255 255 / 0.05); }
+.dark [data-kis-tone='red']     { --s-bg: rgba(var(--danger-500), 0.16); }
+.kis-badge--green, .kis-badge--amber {
+    background-color: var(--s-bg);
+    color: var(--s-color);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 22%, transparent);
 }
-
-[data-kis-tone='red'] {
-    --s-color: rgb(var(--danger-700));
-    --s-bg: rgb(var(--danger-50));
-}
-
-.dark [data-kis-tone='blue'] {
-    --s-color: rgb(var(--primary-300));
-    --s-bg: rgba(var(--primary-500), 0.16);
-}
-
-.dark [data-kis-tone='outline'] {
-    --s-color: rgb(var(--primary-300));
-    --s-bg: transparent;
-}
-
-.dark [data-kis-tone='neutral'] {
-    --s-color: rgb(var(--gray-300));
-    --s-bg: rgb(255 255 255 / 0.05);
-}
-
-.dark [data-kis-tone='red'] {
-    --s-color: rgb(var(--danger-300));
-    --s-bg: rgba(var(--danger-500), 0.16);
-}
+.kis-tone-surface { color: var(--s-color); background-color: var(--s-bg); }
 
 .kis-tone-ink {
     color: var(--s-color);
 }
 
-/*
- * Ordinal chart ramp for project statuses (Tone::projectStatusChart): b1..b6 is
- * the workflow from just started to done, n1/n2 are not started and closed.
- * Checked with the dataviz ordinal validator against white and gray-900.
- * Dark mode flips the blue steps so later stages stay the most visible.
- */
+/* Blue and neutral ramps for quantitative charts. */
 :root {
     --kis-ramp-b1: #4ab4d2;
     --kis-ramp-b2: #1790b5;
@@ -2686,6 +2679,7 @@ select.kis-cf__input {
 
 .dark .kis-tr,
 .dark .kis-trh,
+.dark .pd,
 .dark .kis-groups,
 .dark .kis-gview,
 .dark .kis-intake,
@@ -3166,7 +3160,8 @@ button.kis-trs__cell:hover {
     background: linear-gradient(var(--tr-wash), var(--tr-wash)), var(--tr-surface);
 }
 
-.kis-trs__cell.is-on {
+.kis-trs__cell.is-on,
+.dark .pd-tab[aria-selected='true'] {
     background: linear-gradient(var(--tr-accent-soft), var(--tr-accent-soft)), var(--tr-surface);
     box-shadow: inset 0 -2px 0 var(--tr-accent);
 }

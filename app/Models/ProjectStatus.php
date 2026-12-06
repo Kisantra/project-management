@@ -23,6 +23,13 @@ class ProjectStatus extends Model
 
     public const SHAPES = ['empty', 'dashed', 'half', 'clock', 'check', 'x'];
 
+    protected static function booted(): void
+    {
+        static::creating(function (ProjectStatus $status): void {
+            $status->tone ??= Tone::defaultForProjectStatus($status->category, $status->shape, $status->key);
+        });
+    }
+
     /** Design-system tone (App\Support\Ui\Tone); `color` is kept for the dashboard charts. */
     public function getToneSwatchAttribute(): array
     {

@@ -9,9 +9,18 @@ use App\Models\ClientDocument;
 use App\Models\DataRequestPackage;
 use App\Models\Project;
 use App\Models\User;
+use App\Services\Projects\CashTestPaper;
 use App\Services\Projects\CoretaxPaper;
 use App\Services\Projects\DataRequestPaper;
 use App\Services\Projects\EvidenceIndex;
+use App\Services\Projects\EqualizationPaper;
+use App\Services\Projects\ReconciliationPaper;
+use App\Services\Projects\FinancialStatementsPaper;
+use App\Services\Projects\InventoryPaper;
+use App\Services\Projects\PenaltyPaper;
+use App\Services\Projects\ResponsePaper;
+use App\Services\Projects\RiskPaper;
+use App\Services\Projects\ExecutiveSummaryPaper;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
@@ -40,6 +49,12 @@ class ExplanationPaperDemoSeeder extends Seeder
                 'type' => 'evidence_index', 'title' => EvidenceIndex::TITLE, 'tax_year' => 2023,
             ]);
             $this->seedCoretax($project);
+            $this->seedEqualization($project);
+            $this->seedReconciliation($project);
+            $this->seedFinancialStatements($project);
+            $this->seedInventory($project);
+            $this->seedCashTest($project);
+            $this->seedPenalty($project);
             if ($project->workingPapers()->where('index_code', 'A-1')->exists()) {
                 return $project;
             }
@@ -105,7 +120,21 @@ class ExplanationPaperDemoSeeder extends Seeder
             return $project;
         });
 
-        DB::transaction(fn () => $this->seedDataRequest($project));
+        DB::transaction(function () use ($project) {
+            $this->seedDataRequest($project);
+            $this->seedResponse($project);
+            $this->seedRisk($project);
+            $summary = $project->workingPapers()->firstOrCreate(['index_code' => 'R-1'], [
+                'type' => 'summary', 'title' => ExecutiveSummaryPaper::TITLE, 'tax_year' => 2023,
+            ]);
+            if ($summary->wasRecentlyCreated) {
+                $summary->update(['content' => [
+                    'sources' => ExecutiveSummaryPaper::sourceIds($summary),
+                    'leadership_note' => 'Tanggal serah terima sembilan kargo dan invoice asal penggantian biaya masih perlu dikonfirmasi.',
+                    'decision' => 'Minta berita acara serah terima dan invoice asal dari klien sebelum menetapkan tanggapan.',
+                ]]);
+            }
+        });
         $this->command?->info(url('/projects/'.$project->id).'#kertas-kerja');
     }
 
@@ -151,6 +180,177 @@ class ExplanationPaperDemoSeeder extends Seeder
         $group->letters()->create(['kind' => 'request', 'letter_number' => 'S-041/KSN/XII/2026', 'letter_date' => '2026-12-01']);
         $group->letters()->create(['kind' => 'reminder_1', 'letter_number' => 'S-047/KSN/XII/2026', 'letter_date' => '2026-12-04']);
         DataRequestPaper::refreshPortalAfterCommit($group);
+    }
+
+    private function seedResponse(Project $project): void
+    {
+        $paper = $project->workingPapers()->firstOrCreate(['index_code' => 'T-1'], [
+            'type' => 'response', 'title' => ResponsePaper::TITLE, 'tax_year' => 2023,
+            'content' => ['opening' => 'Menanggapi permintaan penjelasan atas Tahun Pajak 2023, kami menyampaikan tanggapan atas poin-poin berikut.'],
+        ]);
+        if (! $paper->wasRecentlyCreated || ! ResponsePaper::source($paper)) {
+            return;
+        }
+        ResponsePaper::pull($paper);
+        foreach (ResponsePaper::responses($paper)->get() as $row) {
+            $issue = $row->issue;
+            if ($issue->number == 1 && $issue->title === 'Selisih peredaran Desember' && $issue->disputed_amount === '2140000000.00') {
+                $row->update(['stance' => 'reject', 'accepted_amount' => '0.00', 'legal_basis' => 'Pasal 11 ayat (2) UU PPN.',
+                    'argument' => 'Kami tidak sependapat dengan koreksi peredaran Desember. Lampiran B-1 dan B-2 menunjukkan tanggal muat serta penerimaan uang muka untuk sembilan kargo.',
+                    'internal_note' => 'Konfirmasi tanggal serah terima dengan klien sebelum menyampaikan surat.']);
+            } elseif ($issue->number == 2 && $issue->title === 'Ekualisasi objek PPh 23' && $issue->disputed_amount === '212000000.00') {
+                $row->update(['stance' => 'partial', 'accepted_amount' => '48000000.00', 'legal_basis' => 'Pasal 23 ayat (1) UU PPh.',
+                    'argument' => 'Dari Rp212.000.000 yang dipersoalkan, kami mengakui Rp48.000.000 sebagai imbalan jasa. Rekap pada Lampiran B-3 mencatat Rp164.000.000 sisanya sebagai penggantian biaya.',
+                    'internal_note' => 'Cocokkan rekap penggantian biaya dengan invoice asal.']);
+            }
+        }
+    }
+
+    private function seedRisk(Project $project): void
+    {
+        $paper = $project->workingPapers()->firstOrCreate(['index_code' => 'X-1'], [
+            'type' => 'risk', 'title' => RiskPaper::TITLE, 'tax_year' => 2023,
+        ]);
+        if (! $paper->wasRecentlyCreated) {
+            return;
+        }
+        $points = RiskPaper::points($paper)->keyBy('number');
+        $examples = [
+            [1, 'Selisih peredaran Desember', '235400000', '56496000', 'high', 'defend'],
+            [2, 'Ekualisasi objek PPh 23', '4240000', '1017600', 'low', 'accept_and_amend'],
+            [null, 'Biaya sewa kepada pihak berelasi', '30000000', '7200000', 'medium', 'negotiate'],
+        ];
+        foreach ($examples as [$number, $title, $principal, $penalty, $chance, $recommendation]) {
+            $point = $points->get($number);
+            if ($number !== null && ($point['title'] ?? null) !== $title) {
+                continue;
+            }
+            $paper->riskItems()->create([
+                'title' => $title, 'case_issue_id' => $point['id'] ?? null, 'potential_principal' => $principal,
+                'potential_penalty' => $penalty, 'survival_chance' => $chance, 'recommendation' => $recommendation,
+            ]);
+        }
+        RiskPaper::touchSummary($paper);
+    }
+
+    private function seedPenalty(Project $project): void
+    {
+        $paper = $project->workingPapers()->firstOrCreate(['index_code' => 'S-1'], [
+            'type' => 'penalty', 'title' => PenaltyPaper::TITLE, 'tax_year' => 2023,
+        ]);
+        if ($paper->wasRecentlyCreated) {
+            $assessment = ['legal_basis' => 'pasal_13_2', 'tax_period' => '2023-12', 'basis_date' => '2024-01-01',
+                'assumed_end_date' => '2026-12-31', 'monthly_rate' => '1.0000'];
+            $paper->penaltyScenarios()->createMany([
+                ['name' => 'Pembetulan sukarela PPN November', 'legal_basis' => 'pasal_8_2a', 'tax_period' => '2023-11',
+                    'principal' => '1100000', 'basis_date' => '2024-01-02', 'assumed_end_date' => '2026-10-31', 'monthly_rate' => '0.6000'],
+                ['name' => 'SKPKB atas seluruh poin 2', 'principal' => '4240000'] + $assessment,
+                ['name' => 'SKPKB atas bagian yang diakui', 'principal' => '960000'] + $assessment,
+            ]);
+        }
+    }
+
+    private function seedCashTest(Project $project): void
+    {
+        $paper = $project->workingPapers()->firstOrCreate(['index_code' => 'U-1'], [
+            'type' => 'cash_test', 'title' => CashTestPaper::TITLE, 'tax_year' => 2023,
+        ]);
+        if (! $paper->wasRecentlyCreated) {
+            return;
+        }
+        $paper->gridRows()->createMany([
+            ['section' => 'rows', 'sort' => 1, 'cells' => ['bank' => 'BCA 123-456', 'inflow' => '18600000000.00', 'non_revenue' => '700000000.00', 'note' => 'Pinjaman pemegang saham.']],
+            ['section' => 'rows', 'sort' => 2, 'cells' => ['bank' => 'Mandiri 987-654', 'inflow' => '5300000000.00', 'non_revenue' => '0.00', 'note' => null]],
+            ['section' => 'rows', 'sort' => 3, 'cells' => ['bank' => 'BRI 555-111', 'inflow' => '820000000.00', 'non_revenue' => '820000000.00', 'note' => 'Transfer antar rekening sendiri.']],
+        ]);
+        $matches = CashTestPaper::positions(CashTestPaper::reconciliation($paper))->where('label', 'Pendapatan usaha');
+        if ($matches->count() === 1) {
+            $paper->update(['content' => ['revenue_position_id' => $matches->first()['id']]]);
+        }
+    }
+
+    private function seedInventory(Project $project): void
+    {
+        $paper = $project->workingPapers()->firstOrCreate(['index_code' => 'P-1'], [
+            'type' => 'inventory_test', 'title' => InventoryPaper::TITLE, 'tax_year' => 2023,
+        ]);
+        if ($paper->wasRecentlyCreated) {
+            $paper->gridRows()->createMany([
+                ['section' => 'rows', 'sort' => 1, 'cells' => ['item' => 'Semen', 'unit' => 'sak', 'opening_qty' => '12000',
+                    'purchases_qty' => '140000', 'closing_qty' => '9500', 'reported_sold_qty' => '141000']],
+                ['section' => 'rows', 'sort' => 2, 'cells' => ['item' => 'Besi beton', 'unit' => 'batang', 'opening_qty' => '3000',
+                    'purchases_qty' => '25000', 'closing_qty' => '2800', 'reported_sold_qty' => '25200']],
+            ]);
+        }
+    }
+
+    private function seedFinancialStatements(Project $project): void
+    {
+        $paper = $project->workingPapers()->firstOrCreate(['index_code' => 'L-1'], [
+            'type' => 'financial_statements', 'title' => FinancialStatementsPaper::TITLE, 'tax_year' => 2023,
+            'content' => ['framework' => 'SAK Entitas Privat'],
+        ]);
+        if (! $paper->wasRecentlyCreated) {
+            return;
+        }
+        FinancialStatementsPaper::initialize($paper);
+        $steps = $paper->gridRows()->where('section', 'program')->get()->keyBy('row_key');
+        $steps['s1']->update(['assignee_id' => $project->pic_id, 'cells' => ['status' => 'done', 'done_on' => '2026-09-10']]);
+        $steps['s2']->update(['assignee_id' => $project->pic_id, 'cells' => ['status' => 'in_progress', 'note' => 'Bagan akun sedang disesuaikan dengan kegiatan usaha klien.']]);
+        $evidence = $paper->gridRows()->where('section', 'evidence')->get()->keyBy('cells.name');
+        foreach ([
+            'Rekening koran seluruh bank, 12 bulan' => ['completeness' => 'complete', 'doc_count' => 24],
+            'Dokumen pembelian dan biaya' => ['completeness' => 'partial_bank', 'doc_count' => 310, 'note' => 'Biaya Maret–April direkonstruksi dari mutasi bank.'],
+            'Hasil stock opname atau kartu persediaan' => ['completeness' => 'none', 'doc_count' => 0, 'note' => 'Berita acara stock opname belum tersedia.'],
+        ] as $name => $cells) {
+            $evidence[$name]->update(['cells' => ['name' => $name] + $cells]);
+        }
+        foreach ([
+            'Kas' => ['amount_a' => '15000000', 'amount_b' => '15000000'],
+            'Bank' => ['amount_a' => '1250000000', 'amount_b' => '1262500000', 'note' => 'Bunga dan biaya administrasi belum dicatat.'],
+            'Piutang usaha' => ['amount_a' => '3400000000', 'amount_b' => '3150000000', 'note' => 'Sebagian saldo belum dikonfirmasi pelanggan.'],
+        ] as $label => $values) {
+            $paper->comparisons()->where('section', 'balance')->where('label', $label)->update($values);
+        }
+    }
+
+    private function seedReconciliation(Project $project): void
+    {
+        $paper = $project->workingPapers()->firstOrCreate(['index_code' => 'K-1'], [
+            'type' => 'spt_fs_reconciliation', 'title' => ReconciliationPaper::TITLE, 'tax_year' => 2023,
+        ]);
+        if (! $paper->wasRecentlyCreated) {
+            return;
+        }
+        ReconciliationPaper::savePosition($paper, null, ['label' => 'Pendapatan usaha',
+            'amount_a' => '23400000000', 'amount_b' => '23400000000']);
+        ReconciliationPaper::savePosition($paper, null, ['label' => 'Beban penyusutan',
+            'amount_a' => '310000000', 'amount_b' => '280000000',
+            'note' => 'Perbedaan masa manfaat pada daftar penyusutan komersial dan fiskal.',
+            'breakdowns' => [['cause' => 'temporary_difference', 'amount' => '30000000']]]);
+        ReconciliationPaper::savePosition($paper, null, ['label' => 'Beban jamuan',
+            'amount_a' => '45000000', 'amount_b' => '0',
+            'note' => 'Pada SPT contoh, beban ini dikoreksi penuh dalam lampiran rekonsiliasi fiskal.',
+            'breakdowns' => [['cause' => 'permanent_difference', 'amount' => '45000000']]]);
+    }
+
+    private function seedEqualization(Project $project): void
+    {
+        $paper = $project->workingPapers()->firstOrCreate(['index_code' => 'E-1'], [
+            'type' => 'equalization', 'title' => EqualizationPaper::TITLE, 'tax_year' => 2023,
+        ]);
+        if (! $paper->wasRecentlyCreated) {
+            return;
+        }
+        EqualizationPaper::saveMonth($paper, 1, ['amount_a' => '1850000000', 'amount_b' => '1850000000']);
+        EqualizationPaper::saveMonth($paper, 11, ['amount_a' => '2010000000', 'amount_b' => '1985000000',
+            'breakdowns' => [
+                ['cause' => 'return_discount', 'amount' => '15000000', 'note' => 'Nota retur NR-011 belum dibukukan.'],
+                ['cause' => 'underreported', 'amount' => '10000000', 'note' => 'Penjualan tunai 14 November belum difakturkan.'],
+            ]]);
+        EqualizationPaper::saveMonth($paper, 12, ['amount_a' => '1900000000', 'amount_b' => '4040000000',
+            'note' => 'Uang muka sembilan kargo diterima pada Desember.',
+            'breakdowns' => [['cause' => 'advance_payment', 'amount' => '-2140000000', 'note' => 'Pendapatan diakui Januari 2024.']]]);
     }
 
     private function seedCoretax(Project $project): void

@@ -2,10 +2,9 @@
 @php
     $tones = ['done' => 'var(--kis-ramp-b3)', 'pending' => 'var(--kis-bar-track)', 'late' => 'var(--kis-bar-red)'];
     $spine = $data['spine'];
-    $pos = fn (int $day) => round(($day - 1) / max(1, $spine['days'] - 1) * 100, 2);
 @endphp
 
-<x-kis.card title="Kepatuhan pajak" :subtitle="'Masa ' . $data['period'] . ' · ditagih ' . $data['anchor']" class="h-full">
+<x-kis.card title="Kepatuhan pajak" :subtitle="'Masa ' . $data['period'] . ' · ditagih ' . $data['anchor']" class="desk-compliance">
     <x-slot name="aside">
         <div class="kis-legend">
             <span><i style="background: {{ $tones['done'] }}"></i>Sudah</span>
@@ -30,7 +29,7 @@
 
     <div class="mt-5 grid gap-3">
         @foreach ($data['types'] as $type)
-            <div class="grid grid-cols-[8rem_1fr_6rem] items-center gap-3.5 text-[13px]">
+            <div class="desk-compliance-row">
                 <div class="font-bold text-gray-950 dark:text-white">
                     {{ $type['label'] }}
                     <small class="block text-[11.5px] font-semibold text-gray-500 dark:text-gray-400">{{ $type['sub'] }}</small>
@@ -60,44 +59,15 @@
         @endforeach
     </div>
 
-    {{-- This month's deadlines --}}
-    <div class="mt-5 border-t border-dashed border-gray-200 pt-4 dark:border-white/10">
-        <div class="mb-9 flex justify-between text-xs font-bold text-gray-500 dark:text-gray-400">
-            <span>Tenggat {{ $spine['month'] }}</span>
-            <span>Hari ini tanggal {{ $spine['today'] }}</span>
-        </div>
-        <div class="relative mx-2 mb-9 h-1 rounded-full bg-gray-200 dark:bg-white/10">
-            <div class="absolute inset-y-0 left-0 rounded-full bg-primary-600 dark:bg-primary-400" style="width: {{ $pos($spine['today']) }}%"></div>
-            <div class="absolute -top-2 h-5 w-0.5 bg-primary-600 dark:bg-primary-400" style="left: {{ $pos($spine['today']) }}%" title="Hari ini"></div>
-            @foreach ($spine['marks'] as $mark)
-                @php $edge = $pos($mark['day']) > 85 ? 'right' : ($mark['day'] < $spine['today'] ? 'right' : 'center'); @endphp
-                <div class="absolute top-1/2 -translate-y-1/2" style="left: {{ $pos($mark['day']) }}%">
-                    <span @class([
-                        'absolute -left-[7px] -top-[7px] block h-3.5 w-3.5 rounded-full border-[2.5px] bg-white dark:bg-gray-900',
-                        'border-danger-600 dark:border-danger-400' => $mark['late'],
-                        'border-gray-500' => ! $mark['late'],
-                    ])></span>
-                    <span @class([
-                        'absolute bottom-3 whitespace-nowrap text-[11px] font-extrabold',
-                        'right-1' => $edge === 'right',
-                        '-translate-x-1/2' => $edge === 'center',
-                        'text-danger-700 dark:text-danger-300' => $mark['late'],
-                        'text-gray-950 dark:text-white' => ! $mark['late'],
-                    ])>{{ $mark['day'] }} · {{ $mark['label'] }}</span>
-                    <span @class([
-                        'absolute top-3 whitespace-nowrap text-[11px] font-semibold',
-                        'right-1' => $edge === 'right',
-                        '-translate-x-1/2' => $edge === 'center',
-                        'text-danger-700 dark:text-danger-300' => $mark['late'],
-                        'text-gray-500 dark:text-gray-400' => ! $mark['late'],
-                    ])>{{ $mark['sub'] }}</span>
-                </div>
-            @endforeach
-        </div>
+    <div class="desk-deadlines">
+        <h3>Tenggat {{ $spine['month'] }}</h3>
+        <ul>@foreach ($spine['marks'] as $mark)
+            <li @class(['is-late' => $mark['late']])><b>{{ $mark['day'] }}</b><span>{{ $mark['label'] }}<small>{{ $mark['sub'] }}</small></span></li>
+        @endforeach</ul>
     </div>
 
     <x-slot name="footer">
-        <span>Satu kewajiban = satu klien aktif per masa per jenis pajak.</span>
-        <a href="{{ $data['listUrl'] }}" class="kis-card__link">Buka Laporan Pajak →</a>
+        <span>Per klien, masa, dan jenis pajak</span>
+        <a href="{{ $data['listUrl'] }}" class="kis-card__link">Lihat laporan pajak →</a>
     </x-slot>
 </x-kis.card>

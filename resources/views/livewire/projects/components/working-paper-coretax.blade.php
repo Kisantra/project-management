@@ -49,7 +49,10 @@
                     @foreach ($coretax['checks'] as $name => $check)
                         <tr><th scope="row"><button type="button" class="wp-ct-link" wire:click="selectCoretax('{{ $check['stream'] }}')">{{ $name }}</button></th>
                             <td>{{ $check['compared'] }} dari {{ $check['compared'] + $check['pending'] }} tercatat</td>
-                            <td><span @class(['wp-ct-attention' => $check['mismatch']])>{{ $check['mismatch'] ? $check['mismatch'].' baris berselisih' : ($check['compared'] ? ($check['pending'] ? 'Sebagian cocok' : 'Cocok') : 'Belum diuji') }}</span></td>
+                            <td><span @class([
+                                'wp-ct-attention' => $check['mismatch'],
+                                'pd-pill pd-t-ok' => $check['compared'] && ! $check['pending'] && ! $check['mismatch'],
+                            ])>{{ $check['mismatch'] ? $check['mismatch'].' baris berselisih' : ($check['compared'] ? ($check['pending'] ? 'Sebagian cocok' : 'Cocok') : 'Belum diuji') }}</span></td>
                             <td class="num">{{ $fmt($check['net']) }}</td></tr>
                     @endforeach
                 </tbody></table>

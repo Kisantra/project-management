@@ -9,7 +9,6 @@ use App\Models\User;
 use App\Support\Ui\Tone;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
-use Illuminate\Support\Facades\Cache;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
@@ -26,7 +25,6 @@ class ProjectStatusToneTest extends TestCase
 
         config(['broadcasting.default' => 'null']);
         Filament::setCurrentPanel(Filament::getPanel('admin'));
-        Cache::forget('project_list_status_map');
 
         $user = User::forceCreate([
             'name' => 'Uji Status',
@@ -41,7 +39,6 @@ class ProjectStatusToneTest extends TestCase
 
     protected function tearDown(): void
     {
-        Cache::forget('project_list_status_map');
         app(PermissionRegistrar::class)->forgetCachedPermissions();
 
         parent::tearDown();
@@ -68,12 +65,12 @@ class ProjectStatusToneTest extends TestCase
         Livewire::test(StatusManager::class)
             ->call('startEdit', $status->id)
             ->assertSet('form_tone', Tone::BLUE)
-            ->set('form_tone', Tone::RED)
+            ->set('form_tone', Tone::GREEN)
             ->call('save')
             ->assertHasNoErrors();
 
         $status->refresh();
-        $this->assertSame(Tone::RED, $status->tone);
+        $this->assertSame(Tone::GREEN, $status->tone);
         $this->assertSame('#123456', $status->color, 'dashboard charts still read color');
     }
 
@@ -105,6 +102,19 @@ class ProjectStatusToneTest extends TestCase
         $this->assertSame(Tone::swatch(Tone::OUTLINE)['color'], $created->color);
     }
 
+    public function test_new_project_statuses_inherit_their_category_color_in_both_editors(): void
+    {
+        Livewire::test(StatusManager::class)
+            ->call('startCreate', ProjectStatus::CATEGORY_DONE)
+            ->assertSet('form_tone', Tone::GREEN)
+            ->set('editingCategory', ProjectStatus::CATEGORY_CLOSED)
+            ->assertSet('form_tone', Tone::RED);
+
+        Livewire::test(ProjectListClickup::class)
+            ->set('newStatusCategory', ProjectStatus::CATEGORY_DONE)
+            ->assertSet('newStatusTone', Tone::GREEN);
+    }
+
     public function test_project_list_paints_statuses_from_tone_not_stored_colour(): void
     {
         $status = $this->makeStatus(['tone' => Tone::RED, 'color' => '#ff00ff']);
@@ -123,12 +133,12 @@ class ProjectStatusToneTest extends TestCase
         Livewire::test(ProjectListClickup::class)
             ->call('startEditStatus', $status->id)
             ->assertSet('editTone', Tone::BLUE)
-            ->set('editTone', Tone::NEUTRAL)
+            ->set('editTone', Tone::AMBER)
             ->call('saveStatusEdit')
             ->assertHasNoErrors();
 
         $status->refresh();
-        $this->assertSame(Tone::NEUTRAL, $status->tone);
+        $this->assertSame(Tone::AMBER, $status->tone);
         $this->assertSame('#123456', $status->color);
     }
 }

@@ -37,38 +37,25 @@ class ProjectCreator
      * @param  array<int, array{user_id: int}>  $memberData  anggota dari state form (repeater relasi tidak ikut di sini)
      * @return array{assigned: int, roles: string}
      */
-    public function afterCreate(Project $project, array $memberData = []): array
+    public function afterCreate(Project $project, array $memberData = [], ?int $paperYear = null): array
     {
-        // Get all users with required roles (directors, project managers, and verificators)
-        $requiredRoleUsers = User::whereHas('roles', function ($query) {
-            $query->whereIn('name', ['direktur', 'super-admin']);
-        })->get();
+        WorkingPaperSetup::applySop($project, $paperYear, auth()->id());
 
-        // Get existing user IDs from form data
-        $existingUserIds = collect($memberData)->pluck('user_id')->toArray();
-
-        // Add users with required roles to userProject data if not already included
-        foreach ($requiredRoleUsers as $user) {
-            if (! in_array($user->id, $existingUserIds)) {
-                $memberData[] = [
-                    'user_id' => $user->id,
-                ];
-            }
+        // Filament has already saved the members selected in the relationship repeater.
+        $requiredRoleUsers = User::whereHas('roles', fn ($roles) => $roles->whereIn('name', ['direktur', 'super-admin']))->with('roles')->get();
+        $memberIds = collect($memberData)->pluck('user_id')->merge($requiredRoleUsers->modelKeys())->unique();
+        $existingIds = $project->userProject()->pluck('user_id');
+        foreach ($memberIds->diff($existingIds) as $userId) {
+            $project->userProject()->create(['user_id' => $userId]);
         }
-
-        // Create user project relationships
-        foreach ($memberData as $userData) {
-            $project->userProject()->create([
-                'user_id' => $userData['user_id'],
-            ]);
-        }
+        $memberIds = $existingIds->merge($memberIds)->unique()->values()->all();
 
         // Log the assignment
         \Log::info('Project assigned to users', [
             'project_id' => $project->id,
             'project_name' => $project->name,
-            'assigned_users' => collect($memberData)->pluck('user_id')->toArray(),
-            'auto_assigned_roles' => ['direktur', 'project-manager', 'verificator'],
+            'assigned_users' => $memberIds,
+            'auto_assigned_roles' => ['direktur', 'super-admin'],
         ]);
 
         // Send notifications
@@ -89,8 +76,6 @@ class ProjectCreator
         );
 
         // Auto-create a DailyTask for this project
-        $memberIds = collect($memberData)->pluck('user_id')->unique()->toArray();
-
         if (! empty($memberIds)) {
             $dailyTask = DailyTask::create([
                 'title' => "{$project->name}",
@@ -115,7 +100,7 @@ class ProjectCreator
         }
 
         return [
-            'assigned' => count($memberData),
+            'assigned' => count($memberIds),
             'roles' => $requiredRoleUsers->pluck('roles.*.name')->flatten()->unique()->implode(', '),
         ];
     }

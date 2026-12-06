@@ -14,7 +14,7 @@
     {{-- ============== HEADER ============== --}}
     <div class="ps-header">
         <div>
-            <p class="ps-subtitle">Status yang tersedia untuk semua proyek. Seret untuk mengubah urutan. Status sistem bisa diganti nama, nada, dan ikonnya, tetapi tidak bisa dihapus.</p>
+            <p class="ps-subtitle">Status yang tersedia untuk semua proyek. Seret untuk mengubah urutan. Status sistem bisa diganti nama, warna, dan ikonnya, tetapi tidak bisa dihapus.</p>
         </div>
     </div>
 
@@ -126,7 +126,7 @@
                     @php
                         $catLocked = $editingId && optional(\App\Models\ProjectStatus::find($editingId))->is_system;
                     @endphp
-                    <select wire:model="editingCategory" class="ps-input" {{ $catLocked ? 'disabled' : '' }}>
+                    <select wire:model.live="editingCategory" class="ps-input" {{ $catLocked ? 'disabled' : '' }}>
                         @foreach ($categoryLabels as $key => $label)
                             <option value="{{ $key }}">{{ $label }}</option>
                         @endforeach
@@ -139,7 +139,7 @@
 
                 {{-- Tone: one of the design-system voices instead of a free colour --}}
                 <div class="ps-field">
-                    <span class="ps-field-label" id="ps-tone-label">Nada</span>
+                    <span class="ps-field-label" id="ps-tone-label">Warna status</span>
                     <div class="ps-tones" role="radiogroup" aria-labelledby="ps-tone-label">
                         @foreach (Tone::LABELS as $tone => $meta)
                             <label @class(['ps-tone', 'is-active' => $form_tone === $tone])>

@@ -2,6 +2,7 @@
 
 use App\Filament\Pages\ProjectDetails;
 use App\Http\Controllers\WorkingPaperFileController;
+use App\Http\Controllers\WorkingPaperExportController;
 use Illuminate\Auth\Middleware\Authenticate;
 use Illuminate\Support\Facades\Route;
 /*
@@ -19,6 +20,16 @@ Route::get('/welcome', function () {
     return view('welcome');
 });
 
+Route::get('/projects/{project}/kertas-kerja/ekspor-excel', WorkingPaperExportController::class)
+    ->whereNumber('project')
+    ->middleware(Authenticate::class)
+    ->name('projects.working-papers.export');
+
+Route::get('/projects/{project}/lembar-a/poin/{point}/lampiran/{evidence}/{revision?}', [WorkingPaperFileController::class, 'explanationEvidence'])
+    ->whereNumber(['project', 'point', 'evidence', 'revision'])
+    ->middleware(Authenticate::class)
+    ->name('projects.explanation.file');
+
 Route::get('/projects/{project}/lembar-b/lampiran/{evidence}/{revision?}', [WorkingPaperFileController::class, 'evidence'])
     ->whereNumber(['project', 'evidence', 'revision'])
     ->middleware(Authenticate::class)
@@ -29,6 +40,11 @@ Route::get('/projects/{project}/lembar-d/berkas/{source}/{document}/{revision?}'
     ->whereNumber(['project', 'document', 'revision'])
     ->middleware(Authenticate::class)
     ->name('projects.requests.file');
+
+Route::get('/projects/{project}/dokumen-legal/{document}', [WorkingPaperFileController::class, 'clientDocument'])
+    ->whereNumber(['project', 'document'])
+    ->middleware(Authenticate::class)
+    ->name('projects.legal.file');
 
 Route::get('/download/pph-example', function () {
     $examplePath = storage_path('app/examples/IncomeTaxExample.xlsx');

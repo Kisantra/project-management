@@ -30,9 +30,9 @@ class ToneTest extends TestCase
 
         $this->assertSame(Tone::NEUTRAL, Tone::forProjectStatus($status(ProjectStatus::CATEGORY_NOT_STARTED, 'empty')));
         $this->assertSame(Tone::BLUE, Tone::forProjectStatus($status(ProjectStatus::CATEGORY_ACTIVE, 'half')));
-        $this->assertSame(Tone::OUTLINE, Tone::forProjectStatus($status(ProjectStatus::CATEGORY_ACTIVE, 'clock')));
-        $this->assertSame(Tone::BLUE, Tone::forProjectStatus($status(ProjectStatus::CATEGORY_DONE, 'check')));
-        $this->assertSame(Tone::NEUTRAL, Tone::forProjectStatus($status(ProjectStatus::CATEGORY_CLOSED, 'x')));
+        $this->assertSame(Tone::AMBER, Tone::forProjectStatus($status(ProjectStatus::CATEGORY_ACTIVE, 'clock')));
+        $this->assertSame(Tone::GREEN, Tone::forProjectStatus($status(ProjectStatus::CATEGORY_DONE, 'check')));
+        $this->assertSame(Tone::RED, Tone::forProjectStatus($status(ProjectStatus::CATEGORY_CLOSED, 'x')));
         $this->assertSame(Tone::NEUTRAL, Tone::forProjectStatus(null));
     }
 
@@ -46,7 +46,7 @@ class ToneTest extends TestCase
         $this->assertSame(Tone::swatch(Tone::NEUTRAL), Tone::swatch('ungu'));
     }
 
-    public function test_project_status_chart_is_an_ordinal_ramp_in_workflow_order(): void
+    public function test_chart_uses_the_same_semantic_colors_as_project_badges(): void
     {
         $status = fn (string $key, string $category) => new ProjectStatus(['key' => $key, 'category' => $category, 'shape' => 'half']);
         $statuses = [
@@ -54,23 +54,27 @@ class ToneTest extends TestCase
             $status('in_progress', ProjectStatus::CATEGORY_ACTIVE),
             $status('review', ProjectStatus::CATEGORY_ACTIVE),
             $status('completed', ProjectStatus::CATEGORY_DONE),
+            $status('completed_not_paid', ProjectStatus::CATEGORY_DONE),
             $status('canceled', ProjectStatus::CATEGORY_CLOSED),
         ];
 
         $this->assertSame([
-            'draft' => Tone::CHART_NOT_STARTED,
-            'in_progress' => 'var(--kis-ramp-b1)',
-            'review' => 'var(--kis-ramp-b4)',
-            'completed' => 'var(--kis-ramp-b6)',
-            'canceled' => Tone::CHART_CLOSED,
+            'draft' => 'var(--kis-status-neutral)',
+            'in_progress' => 'var(--kis-status-blue)',
+            'review' => 'var(--kis-status-amber)',
+            'completed' => 'var(--kis-status-green)',
+            'completed_not_paid' => 'var(--kis-status-amber)',
+            'canceled' => 'var(--kis-status-red)',
         ], Tone::projectStatusChart($statuses));
 
-        $this->assertSame(['solo' => 'var(--kis-ramp-b4)'], Tone::projectStatusChart([$status('solo', ProjectStatus::CATEGORY_ACTIVE)]));
+        $this->assertSame(['solo' => 'var(--kis-status-blue)'], Tone::projectStatusChart([$status('solo', ProjectStatus::CATEGORY_ACTIVE)]));
     }
 
     public function test_unknown_tone_falls_back_to_neutral_and_maps_to_filament_colours(): void
     {
-        $this->assertSame(Tone::NEUTRAL, Tone::normalize('green'));
+        $this->assertSame(Tone::NEUTRAL, Tone::normalize('invalid'));
+        $this->assertSame(\Filament\Support\Colors\Color::Green, Tone::filamentColor(Tone::GREEN));
+        $this->assertSame('warning', Tone::filamentColor(Tone::AMBER));
         $this->assertSame('primary', Tone::filamentColor(Tone::OUTLINE));
         $this->assertSame('danger', Tone::filamentColor(Tone::RED));
         $this->assertSame('gray', Tone::filamentColor(Tone::NEUTRAL));

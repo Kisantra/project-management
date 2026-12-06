@@ -4,6 +4,8 @@ namespace App\Filament\Resources\ProjectResource\Pages;
 
 use App\Filament\Resources\ProjectResource;
 use App\Models\Project;
+use App\Models\ProjectStatus;
+use App\Support\Ui\Tone;
 use Filament\Resources\Pages\Page;
 use Spatie\Activitylog\Models\Activity;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -84,6 +86,7 @@ class ViewProjectActivity extends Page
         // Generate PDF
         $pdf = PDF::loadView('pdf.project-report', [
             'project' => $this->record,
+            'statusTones' => ProjectStatus::all()->mapWithKeys(fn (ProjectStatus $status) => [$status->key => Tone::forProjectStatus($status)]),
             'steps' => $steps,
             'activities' => $this->activities,
             'requiredDocuments' => $requiredDocuments, 

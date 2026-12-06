@@ -7,10 +7,8 @@ use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * The client portal (/klien) is used only by Indonesian clients, so Filament's
- * own text (table paging, filters, modals, dates) is shown in Indonesian there.
- * The admin panel keeps the app locale until that is decided separately.
- * Registered as persistent so Livewire updates get it too.
+ * Localize Filament controls for the client portal and Indonesian workflow forms.
+ * Other admin routes retain the application locale.
  */
 class UseIndonesianLocale
 {

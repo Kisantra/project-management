@@ -89,6 +89,57 @@ final class ExplanationPaper
             if (! $snapshot['items']) {
                 throw ValidationException::withMessages(['paper' => 'Tambahkan setidaknya satu bukti sebelum mengajukan register.']);
             }
+        } elseif ($paper->type === 'response') {
+            $snapshot = ResponsePaper::contents($paper);
+            if (! $snapshot['responses']) {
+                throw ValidationException::withMessages(['paper' => 'Tarik setidaknya satu poin dari A-1 sebelum mengajukan T-1.']);
+            }
+            if (collect($snapshot['responses'])->contains('needs_confirmation', true)) {
+                throw ValidationException::withMessages(['paper' => 'Periksa kembali sikap kantor pada poin yang nilai DJP-nya berubah.']);
+            }
+        } elseif ($paper->type === 'penalty') {
+            $snapshot = PenaltyPaper::contents($paper);
+            if (! $snapshot['scenarios']) {
+                throw ValidationException::withMessages(['paper' => 'Tambahkan satu skenario sebelum mengajukan S-1.']);
+            }
+        } elseif ($paper->type === 'summary') {
+            $snapshot = ExecutiveSummaryPaper::contents($paper);
+            if (! $snapshot['points']) {
+                throw ValidationException::withMessages(['paper' => 'Lengkapi setidaknya satu poin di lembar penjelasan sebelum mengajukan R-1.']);
+            }
+            $paper->content = array_merge($paper->content ?? [], [
+                'sources' => array_map(fn (?array $source) => $source['id'] ?? null, $snapshot['sources']),
+            ]);
+        } elseif ($paper->type === 'risk') {
+            $snapshot = RiskPaper::contents($paper);
+            if (! $snapshot['items']) {
+                throw ValidationException::withMessages(['paper' => 'Tambahkan minimal satu risiko sebelum mengajukan X-1.']);
+            }
+        } elseif ($paper->type === 'cash_test') {
+            $snapshot = CashTestPaper::contents($paper);
+            if (! $snapshot['counts']['turnover']) {
+                throw ValidationException::withMessages(['paper' => 'Lengkapi mutasi masuk dan nilai bukan omzet untuk minimal satu rekening sebelum mengajukan U-1.']);
+            }
+        } elseif ($paper->type === 'inventory_test') {
+            $snapshot = InventoryPaper::contents($paper);
+            if (! $snapshot['compared']) {
+                throw ValidationException::withMessages(['paper' => 'Lengkapi kuantitas untuk minimal satu barang sebelum mengajukan P-1.']);
+            }
+        } elseif ($paper->type === 'financial_statements') {
+            $snapshot = FinancialStatementsPaper::contents($paper);
+            if (! $snapshot['assessed'] && ! $snapshot['compared'] && collect($snapshot['program'])->every(fn ($row) => $row['status'] === 'not_started')) {
+                throw ValidationException::withMessages(['paper' => 'Catat progres langkah, nilai kelengkapan bukti, atau bandingkan saldo sebelum mengajukan L-1.']);
+            }
+        } elseif ($paper->type === 'spt_fs_reconciliation') {
+            $snapshot = ReconciliationPaper::contents($paper);
+            if (! $snapshot['compared']) {
+                throw ValidationException::withMessages(['paper' => 'Isi angka LK dan SPT untuk minimal satu pos sebelum mengajukan K-1.']);
+            }
+        } elseif ($paper->type === 'equalization') {
+            $snapshot = EqualizationPaper::contents($paper);
+            if (! $snapshot['compared']) {
+                throw ValidationException::withMessages(['paper' => 'Lengkapi peredaran buku dan DPP untuk minimal satu masa sebelum mengajukan E-1.']);
+            }
         } elseif ($paper->type === 'data_request') {
             $snapshot = DataRequestPaper::contents($paper, true);
             if (! $snapshot['rows']) {

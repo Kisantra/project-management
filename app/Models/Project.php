@@ -10,6 +10,7 @@ use Spatie\Activitylog\Traits\LogsActivity;
 use Spatie\Activitylog\LogOptions;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use App\Traits\Trackable;
+use App\Support\Ui\Tone;
 
 class Project extends Model
 {
@@ -252,18 +253,22 @@ class Project extends Model
         };
     }
 
-    /**
-     * Status badge color for the client view.
-     * Category-based so user-created statuses still get a sensible color.
-     */
+    public function getStatusToneAttribute(): string
+    {
+        return Tone::forProjectStatus($this->statusRecord, $this->status);
+    }
+
+    public function getStatusLabelAttribute(): string
+    {
+        return $this->statusRecord?->label ?? ucwords(str_replace('_', ' ', (string) $this->status));
+    }
+
     public function getClientStatusColorAttribute(): string
     {
-        return match ($this->statusRecord?->category) {
-            'not_started' => 'gray',
-            'active'      => 'blue',
-            'done'        => 'green',
-            'closed'      => 'red',
-            default       => 'gray',
+        return match ($this->status_tone) {
+            Tone::NEUTRAL => 'gray',
+            Tone::OUTLINE => 'blue',
+            default => $this->status_tone,
         };
     }
 

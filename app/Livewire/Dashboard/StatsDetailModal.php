@@ -110,7 +110,7 @@ class StatsDetailModal extends Component
 
             switch ($this->type) {
                 case 'total':
-                    $projects = $baseQuery->with(['client', 'steps'])
+                    $projects = $baseQuery->with(['client', 'steps', 'statusRecord'])
                         ->latest()
                         ->take($this->queryLimit)
                         ->get();
@@ -133,7 +133,7 @@ class StatsDetailModal extends Component
                     break;
 
                 case 'active':
-                    $activeProjects = $baseQuery->with(['client', 'steps'])
+                    $activeProjects = $baseQuery->with(['client', 'steps', 'statusRecord'])
                         ->where('status', 'in_progress')
                         ->latest()
                         ->take($this->queryLimit)
@@ -150,7 +150,7 @@ class StatsDetailModal extends Component
                     break;
 
                 case 'completed':
-                    $completedProjects = $baseQuery->with(['client', 'steps'])
+                    $completedProjects = $baseQuery->with(['client', 'steps', 'statusRecord'])
                         ->where('status', 'completed')
                         ->latest()
                         ->take($this->queryLimit)

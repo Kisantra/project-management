@@ -6,6 +6,7 @@ use App\Filament\Pages\Dashboard;
 use App\Models\User;
 use App\Services\Dashboard\HomeDashboard;
 use Illuminate\Contracts\View\View;
+use Illuminate\Database\QueryException;
 use Livewire\Attributes\Lazy;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
@@ -64,8 +65,16 @@ class Section extends Component
         $home = HomeDashboard::for($user, $this->scope);
         $method = self::SECTIONS[$this->section][0];
 
+        try {
+            $data = $method === 'agenda' ? $home->agenda(Dashboard::canSeeTax($user)) : $home->{$method}();
+        } catch (QueryException $exception) {
+            report($exception);
+
+            return view('livewire.dashboard.home.unavailable');
+        }
+
         return view('livewire.dashboard.home.' . $this->section, [
-            'data' => $method === 'agenda' ? $home->agenda(Dashboard::canSeeTax($user)) : $home->{$method}(),
+            'data' => $data,
             'mine' => $home->isMine(),
         ]);
     }

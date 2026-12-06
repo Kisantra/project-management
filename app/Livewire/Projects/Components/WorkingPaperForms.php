@@ -37,12 +37,40 @@ trait WorkingPaperForms
     {
         return $form->statePath('form')->schema(fn (): array => match ($this->editor) {
             'header' => $this->headerFields(),
+            'e_year', 'e_month', 'e_labels', 'e_import' => $this->equalizationFields(),
+            'l_setup', 'l_framework', 'l_program', 'l_evidence', 'l_balance' => $this->financialFields(),
+            'r_notes' => $this->summaryFields(),
+            't_setup', 't_opening', 't_point' => $this->responseFields(),
+            's_scenario' => $this->penaltyFields(),
+            'x_item' => $this->riskFields(),
+            'u_account', 'u_reference' => $this->cashFields(),
+            'k_year', 'p_year', 'r_year', 's_year', 'u_year', 'x_year' => [$this->comparisonYear()],
+            'p_item' => $this->inventoryFields(),
+            'k_position' => $this->positionFields(),
             'point' => $this->pointFields(),
             'evidence' => $this->evidenceFields(),
             'd_links', 'd_schedule', 'd_package', 'd_undo', 'd_item', 'd_letter' => $this->requestFields(),
             'ct_year', 'ct_comparison', 'ct_source', 'ct_import', 'ct_remove' => $this->coretaxFields(),
             default => [],
         });
+    }
+
+    private function comparisonYear(): TextInput
+    {
+        return TextInput::make('tax_year')->label('Tahun pajak')->required()->inputMode('numeric')
+            ->rules(['integer', 'between:1900,2199'])->placeholder('Misalnya, 2023');
+    }
+
+    private function comparisonAmount(string $key, string $label, string $example): TextInput
+    {
+        return TextInput::make($key)->label($label)
+            ->prefix('Rp')->inputMode('decimal')->placeholder($example)->mask(RawJs::make(<<<'JS'
+                $money($input, ',', '.', 2)
+                JS))
+            ->formatStateUsing(fn ($state) => $state === null ? null : str_replace('.', ',', $state))
+            ->regex('/^-?(?:\d{1,16}|\d{1,3}(?:\.\d{3}){1,4}|\d(?:\.\d{3}){5})(?:,\d{1,2})?$/')
+            ->validationMessages(['regex' => 'Gunakan format rupiah, misalnya −1.250.000 ditulis -1.250.000.'])
+            ->dehydrateStateUsing(fn ($state) => filled($state) ? str_replace(['.', ','], ['', '.'], $state) : null);
     }
 
     private function documentOptions(): array

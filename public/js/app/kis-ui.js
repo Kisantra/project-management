@@ -388,10 +388,85 @@
         }
     }
 
+    function workingPaperNavigation(codes) {
+        return {
+            path: window.location.pathname,
+            busy: false,
+            destination: null,
+            pushOnArrival: false,
+            failed: false,
+
+            init() {
+                this.$wire.$hook('commit', ({ commit, fail }) => {
+                    if (commit.calls.some(call => call.method === 'switchSheet')) {
+                        fail(() => {
+                            this.busy = false
+                            this.failed = true
+                            this.destination = null
+                            const listed = this.$root.querySelector('.wp-sheets [aria-current=page]')
+                            this.writeUrl(this.$wire.directSheet || listed ? this.$wire.sheet : null, 'replaceState')
+                        })
+                    }
+                })
+            },
+
+            follow(event) {
+                const link = event.target.closest('a[href]')
+                if (!link || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || link.target || link.hasAttribute('download')) return
+                const url = new URL(link.href)
+                const code = url.searchParams.get('lembar')
+                if (url.origin !== location.origin || url.pathname !== this.path || url.hash !== '#kertas-kerja' || !codes.includes(code)) return
+
+                event.preventDefault()
+                if (!this.busy && code === this.$wire.sheet && (this.$wire.directSheet || link.matches('[aria-current=page]'))) return
+                this.go(code, true)
+            },
+
+            restore(event) {
+                // Livewire restores its own full-page history entries when arriving from another screen.
+                if (location.pathname !== this.path || event.state?.alpine?.snapshotIdx) return
+                const value = new URL(location.href).searchParams.get('lembar')
+                const code = codes.includes(value) ? value : ''
+                const first = this.$root.querySelector('.wp-sheets a[data-code]')?.dataset.code ?? 'A'
+                if (!this.busy && this.$wire.sheet === (code || first) && this.$wire.directSheet === Boolean(code)) return
+                this.go(code, false)
+            },
+
+            async go(code, push) {
+                this.destination = code
+                this.pushOnArrival = push
+                if (this.busy) return
+                this.busy = true
+                this.failed = false
+                // Keep one request in flight and collapse further clicks to the last chosen sheet.
+                let loading
+                do {
+                    loading = this.destination
+                    await this.$wire.switchSheet(loading)
+                } while (this.destination !== loading)
+                if (this.pushOnArrival) this.writeUrl(loading, 'pushState')
+                this.busy = false
+                this.destination = null
+            },
+
+            writeUrl(code, method) {
+                const url = new URL(location.href)
+                if (url.pathname !== this.path) return
+                if (code) url.searchParams.set('lembar', code)
+                else url.searchParams.delete('lembar')
+                if (!url.hash) url.hash = 'kertas-kerja'
+                if (url.href !== location.href) {
+                    history[method](method === 'pushState' ? null : history.state, '', url)
+                }
+            },
+        }
+    }
+
     const register = () => {
         window.Alpine.data('kisFilterRail', filterRail)
         window.Alpine.data('kisMonthPicker', monthPicker)
         window.Alpine.data('kisUrlTab', urlTab)
+        window.Alpine.data('kisWorkingPaperNavigation', workingPaperNavigation)
     }
 
     /*

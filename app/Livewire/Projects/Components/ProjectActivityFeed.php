@@ -4,6 +4,7 @@ namespace App\Livewire\Projects\Components;
 
 use App\Models\Project;
 use App\Models\ProjectStatus;
+use App\Support\Ui\Tone;
 use App\Models\ProjectStep;
 use App\Models\RequiredDocument;
 use App\Models\SubmittedDocument;
@@ -41,6 +42,8 @@ class ProjectActivityFeed extends Component
     ];
 
     public Project $project;
+
+    private ?Collection $statusDefinitions = null;
 
     public string $filter = 'semua';
 
@@ -212,7 +215,7 @@ class ProjectActivityFeed extends Component
                     $entry['title'] = 'Proyek dihapus';
                 } elseif (array_key_exists('status', $new)) {
                     $entry['kind'] = 'proyek.status';
-                    $entry['tone'] = $this->projectStatusTone($new['status']);
+                    $entry['tone'] = Tone::forProjectStatus($this->statusDefinition($new['status']), $new['status']);
                     $entry['icon'] = 'flag';
                     $entry['title'] = 'Status proyek diubah';
                     $entry['detail'] = $this->projectStatusLabel($old['status'] ?? null) . ' → ' . $this->projectStatusLabel($new['status']);
@@ -447,23 +450,20 @@ class ProjectActivityFeed extends Component
         return $value ? Carbon::parse($value)->locale('id')->translatedFormat('d M Y') : '-';
     }
 
+    private function statusDefinition(?string $key): ?ProjectStatus
+    {
+        $this->statusDefinitions ??= ProjectStatus::all()->keyBy('key');
+
+        return $this->statusDefinitions->get($key);
+    }
+
     protected function projectStatusLabel(?string $key): string
     {
         if ($key === null) {
             return '-';
         }
 
-        return ProjectStatus::where('key', $key)->value('label') ?? ucwords(str_replace('_', ' ', $key));
-    }
-
-    protected function projectStatusTone(?string $key): string
-    {
-        return match (ProjectStatus::where('key', $key)->value('category')) {
-            'done'   => 'success',
-            'active' => 'warning',
-            'closed' => 'danger',
-            default  => 'gray',
-        };
+        return $this->statusDefinition($key)?->label ?? ucwords(str_replace('_', ' ', $key));
     }
 
     protected function changedFields(array $new): ?string

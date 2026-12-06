@@ -3,7 +3,7 @@
 namespace Database\Seeders;
 
 use Illuminate\Database\Seeder;
-use Illuminate\Support\Facades\DB;
+use App\Models\ProjectStatus;
 
 class ProjectStatusSeeder extends Seeder
 {
@@ -17,8 +17,6 @@ class ProjectStatusSeeder extends Seeder
      */
     public function run(): void
     {
-        $now = now();
-
         $statuses = [
             ['key' => 'draft',              'label' => 'Draft',         'color' => '#64748b', 'shape' => 'empty',  'category' => 'not_started', 'sort_order' => 1, 'is_system' => true],
             ['key' => 'analysis',           'label' => 'Analysis',      'color' => '#9333ea', 'shape' => 'dashed', 'category' => 'active',      'sort_order' => 1, 'is_system' => false],
@@ -30,10 +28,7 @@ class ProjectStatusSeeder extends Seeder
         ];
 
         foreach ($statuses as $row) {
-            DB::table('project_statuses')->updateOrInsert(
-                ['key' => $row['key']],
-                array_merge($row, ['updated_at' => $now, 'created_at' => $now]),
-            );
+            ProjectStatus::updateOrCreate(['key' => $row['key']], $row);
         }
     }
 }

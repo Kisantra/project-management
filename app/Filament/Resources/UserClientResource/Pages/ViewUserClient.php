@@ -16,6 +16,7 @@ class ViewUserClient extends ViewRecord
     public function mount(int|string $record): void
     {
         parent::mount($record);
+        $this->record->loadMissing('user.userProjects.project.statusRecord');
     }
 
     protected function resolveRecord(int|string $key): UserClient

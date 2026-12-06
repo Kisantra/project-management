@@ -5,7 +5,6 @@
     up front. Styles: client-portal/projects.css (+ shared kp-a-* in overview.css).
 --}}
 @php
-    use App\Support\Ui\Tone;
     use Carbon\Carbon;
 
     $projects = $this->projects;
@@ -16,8 +15,6 @@
         'low' => ['Rendah', ''],
         default => ['Normal', ''],
     };
-    // Label: Project::client_status_label (client wording). Tone: the admin's choice in Project Statuses.
-    $tone = fn ($project) => Tone::forProjectStatus($project->statusRecord ?? $project->status);
     $fileOf = function ($file) {
         $name = is_string($file) ? basename($file) : ($file['name'] ?? basename($file['path'] ?? ''));
 
@@ -55,7 +52,7 @@
                     <span class="truncate">{{ $project->client?->name }}</span>
                 </span>
                 <span class="kp-pj-item__meta">
-                    <x-kis.badge size="sm" :tone="$tone($project)" dot>{{ $project->client_status_label }}</x-kis.badge>
+                    <x-kis.badge size="sm" :tone="$project->status_tone" dot>{{ $project->client_status_label }}</x-kis.badge>
                     @if (in_array($project->priority, ['urgent', 'high'], true))
                         <span class="kp-pj-prio {{ $prioClass }}"><x-heroicon-m-flag class="h-3.5 w-3.5" />{{ $prioLabel }}</span>
                     @endif
@@ -84,7 +81,7 @@
             <article wire:key="pj-detail-{{ $project->id }}" x-show="selected === {{ $project->id }}" x-cloak class="kp-pj-article">
                 <header>
                     <p class="kp-pj-badges">
-                        <x-kis.badge :tone="$tone($project)" dot>{{ $project->client_status_label }}</x-kis.badge>
+                        <x-kis.badge :tone="$project->status_tone" dot>{{ $project->client_status_label }}</x-kis.badge>
                         <span class="kp-pj-prio {{ $prioClass }}">
                             @if ($prioClass)<x-heroicon-m-flag class="h-3.5 w-3.5" />@endif
                             Prioritas: {{ $prioLabel }}

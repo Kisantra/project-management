@@ -48,6 +48,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        $this->loadTranslationsFrom(base_path('lang'), 'kisantra');
+
         // Ensure the file cache directory tree exists on every boot.
         // Prevents "file_put_contents: No such file or directory" on Linux
         // servers where storage/framework/cache/data/ sub-folders are missing.

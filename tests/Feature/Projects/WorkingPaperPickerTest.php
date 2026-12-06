@@ -9,6 +9,7 @@ use App\Models\Project;
 use App\Models\User;
 use App\Models\WorkingPaper;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Support\Facades\Lang;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Role;
@@ -53,6 +54,21 @@ class WorkingPaperPickerTest extends TestCase
             $page->assertSee($guide['summary']);
         }
         $this->assertFalse($this->project->workingPapers()->exists());
+    }
+
+    public function test_opening_the_workspace_with_the_legacy_language_directory(): void
+    {
+        $this->app->useLangPath(resource_path('lang'));
+        $this->app->forgetInstance('translation.loader');
+        $this->app->forgetInstance('translator');
+        Lang::clearResolvedInstance('translator');
+
+        $summary = 'Uraikan apa yang dipertanyakan DJP dan bukti yang menjawab setiap poin.';
+        $this->workspace()->assertSee('Belum ada lembar yang ditampilkan')
+            ->call('openSheetPicker')->assertSee('<small class="wp-picker-purpose">'.$summary.'</small>', false)
+            ->set('selectedSheets', ['A'])->call('saveSheetSelection')->assertHasNoErrors();
+
+        $this->workspace()->assertSet('sheet', 'A')->assertSee('<p class="wp-guide-purpose">'.$summary.'</p>', false);
     }
 
     public function test_only_selected_sheets_are_listed_and_batch_creation_initializes_each_dependency_once(): void

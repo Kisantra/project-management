@@ -61,7 +61,7 @@
     </nav>
     @php
         $guideId = 'working-paper-guide-'.$this->getId();
-        $purpose = trans('working-papers.'.$sheet.'.summary', [], 'id');
+        $purpose = trans('kisantra::working-papers.'.$sheet.'.summary', [], 'id');
     @endphp
     <livewire:projects.components.working-paper-guide :modal-id="$guideId" :key="$guideId" />
     @if ($canWrite)

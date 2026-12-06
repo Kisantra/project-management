@@ -13,7 +13,7 @@ class WorkingPaperGuide extends Component
 
     public function render(): View
     {
-        $guides = Lang::get('working-papers', [], 'id');
+        $guides = Lang::get('kisantra::working-papers', [], 'id');
         $catalog = collect(WorkingPaper::SHEETS)->map(fn ($sheet, $code) => [
             'index' => $sheet['index'], 'title' => $sheet['title'],
         ] + $guides[$code]);

@@ -71,7 +71,7 @@
                         @foreach ($group as $code => $definition)
                             <label class="wp-picker-option" x-show="matches(@js($code))">
                                 <span class="wp-picker-index">{{ $definition['index'] }}</span>
-                                <span>{{ $definition['title'] }}<small class="wp-picker-purpose">{{ trans('working-papers.'.$code.'.summary', [], 'id') }}</small></span>
+                                <span>{{ $definition['title'] }}<small class="wp-picker-purpose">{{ trans('kisantra::working-papers.'.$code.'.summary', [], 'id') }}</small></span>
                                 <x-filament::input.checkbox value="{{ $code }}" x-model="$wire.selectedSheets"/>
                             </label>
                         @endforeach

@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Sop extends Model
 {
@@ -13,10 +14,17 @@ class Sop extends Model
 
     protected $casts = [
         'sort_order' => 'integer',
+        'working_paper_codes' => 'array',
     ];
 
     protected static function booted(): void
     {
+        static::saving(function (Sop $sop) {
+            if ($sop->isDirty('working_paper_codes') && ! in_array('L', $sop->working_paper_codes ?? [], true)) {
+                $sop->working_paper_framework = null;
+            }
+        });
+
         // New SOPs join the end of the admin-defined order.
         static::creating(function (Sop $sop) {
             if (! $sop->sort_order) {
@@ -34,6 +42,27 @@ class Sop extends Model
     public function projects(): HasMany
     {
         return $this->hasMany(Project::class);
+    }
+
+    public function latestProject(): HasOne
+    {
+        return $this->hasOne(Project::class)->latestOfMany('created_at');
+    }
+
+    public function workingPaperDefinitions(): array
+    {
+        return array_intersect_key(WorkingPaper::SHEETS, array_flip($this->working_paper_codes ?? []));
+    }
+
+    public function projectChecklist(): array
+    {
+        $this->loadMissing('steps.tasks', 'steps.requiredDocuments');
+
+        return $this->steps->map(fn (SopStep $step) => [
+            'name' => $step->name,
+            'tasks' => $step->tasks->map->only(['title'])->values()->all(),
+            'requiredDocuments' => $step->requiredDocuments->map->only(['name'])->values()->all(),
+        ])->values()->all();
     }
 
     public function steps(): HasMany

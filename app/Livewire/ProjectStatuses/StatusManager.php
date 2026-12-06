@@ -55,6 +55,13 @@ class StatusManager extends Component
         $this->dispatch('open-status-form');
     }
 
+    public function updatedEditingCategory(string $category): void
+    {
+        if (! $this->editingId) {
+            $this->form_tone = Tone::defaultForProjectStatus($category, $this->form_shape);
+        }
+    }
+
     public function save(): void
     {
         $this->validate([

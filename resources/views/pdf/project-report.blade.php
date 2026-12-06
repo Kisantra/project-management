@@ -166,6 +166,10 @@
             background-color: #ef4444;
         }
 
+        @foreach (\App\Support\Ui\Tone::ALL as $tone)
+        .project-status-{{ $tone }} { background-color: {{ \App\Support\Ui\Tone::swatch($tone)['color'] }}; }
+        @endforeach
+
         /* Footer */
         .footer {
             text-align: center;
@@ -268,8 +272,8 @@
         <tr>
             <th>Status</th>
             <td colspan="3">
-                <span class="status-indicator status-{{ str_replace(' ', '_', strtolower($project->status)) }}"></span>
-                {{ ucwords(str_replace('_', ' ', $project->status)) }}
+                <span class="status-indicator project-status-{{ $project->status_tone }}"></span>
+                {{ $project->status_label }}
             </td>
         </tr>
         @if($project->description)
@@ -423,6 +427,9 @@
         @if(count($activity->properties) > 0 && isset($activity->properties['attributes']))
         @php
         $entityType = str_replace('App\\Models\\', '', $activity->subject_type ?? '');
+        $statusClass = static fn ($status) => $activity->subject_type === \App\Models\Project::class
+            ? 'project-status-'.($statusTones[$status] ?? \App\Support\Ui\Tone::forWorkflowKey($status))
+            : 'status-'.str_replace(' ', '_', strtolower((string) $status));
         $hasChanges = false;
         foreach($activity->properties['attributes'] as $key => $value) {
         if(isset($activity->properties['old'][$key]) && $activity->properties['old'][$key] !== $value) {
@@ -446,7 +453,7 @@
             <td>
                 @if($key == 'status')
                 <span
-                    class="status-indicator status-{{ str_replace(' ', '_', strtolower($activity->properties['old'][$key])) }}"></span>
+                    class="status-indicator {{ $statusClass($activity->properties['old'][$key]) }}"></span>
                 {{ ucwords(str_replace('_', ' ', $activity->properties['old'][$key])) }}
                 @else
                 {{ is_array($activity->properties['old'][$key]) ?
@@ -455,7 +462,7 @@
             </td>
             <td>
                 @if($key == 'status')
-                <span class="status-indicator status-{{ str_replace(' ', '_', strtolower($value)) }}"></span>
+                <span class="status-indicator {{ $statusClass($value) }}"></span>
                 {{ ucwords(str_replace('_', ' ', $value)) }}
                 @else
                 {{ is_array($value) ? json_encode($value) : $value }}

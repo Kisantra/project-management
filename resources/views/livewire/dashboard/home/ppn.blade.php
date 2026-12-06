@@ -25,6 +25,15 @@
             :divisor="$divisor" :unit="$unit"
             label="Kurang dan lebih bayar PPN per masa" min-height="10rem"
         />
+        <details class="desk-table-detail">
+            <summary>Angka per masa <x-heroicon-m-chevron-down /></summary>
+            <table><caption class="sr-only">Posisi PPN per masa dalam rupiah</caption>
+                <thead><tr><th>Masa</th><th>Kurang bayar (Rp)</th><th>Lebih bayar (Rp)</th></tr></thead>
+                <tbody>@foreach ($data['points'] as $point)
+                    <tr><th scope="row">{{ $point['title'] }}</th><td>{{ number_format($point['up'], 0, ',', '.') }}</td><td>{{ number_format($point['down'], 0, ',', '.') }}</td></tr>
+                @endforeach</tbody>
+            </table>
+        </details>
     @endif
 
     <x-slot name="footer">

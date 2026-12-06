@@ -12,6 +12,23 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class WorkingPaperFileController extends Controller
 {
+    public function explanationEvidence(Request $request, Project $project, int $point, int $evidence, ?int $revision = null): BinaryFileResponse
+    {
+        abort_unless(WorkingPaper::canView($project, $request->user()), 403);
+        $paper = $project->workingPapers()->where('type', 'explanation')->where('index_code', 'A-1')->firstOrFail();
+        $version = $paper->visibleRevision($revision);
+        if ($version) {
+            $entry = collect($version->snapshot['points'] ?? [])->firstWhere('id', $point);
+            abort_unless(collect($entry['evidence'] ?? [])->contains('id', $evidence), 404);
+        } else {
+            $linked = $paper->explanations()->where('case_issue_id', $point)
+                ->whereHas('issue.evidence', fn ($query) => $query->whereKey($evidence))->exists();
+            abort_unless($linked, 404);
+        }
+
+        return $this->file($request, ...EvidenceIndex::attachment($project, $evidence, $version));
+    }
+
     public function evidence(Request $request, Project $project, int $evidence, ?int $revision = null): BinaryFileResponse
     {
         abort_unless(WorkingPaper::canView($project, $request->user()), 403);
@@ -26,6 +43,15 @@ class WorkingPaperFileController extends Controller
         $paper = $project->workingPapers()->where('type', 'data_request')->where('index_code', 'D-1')->firstOrFail();
 
         return $this->file($request, ...DataRequestPaper::attachment($paper, $source, $document, $paper->visibleRevision($revision)));
+    }
+
+    public function clientDocument(Request $request, Project $project, int $document): BinaryFileResponse
+    {
+        abort_unless(WorkingPaper::canView($project, $request->user()), 403);
+        $file = $project->client->clientDocuments()->whereNotNull('file_path')->where('file_path', '!=', '')->findOrFail($document);
+        abort_unless(Storage::disk('public')->fileExists($file->file_path), 404);
+
+        return $this->file($request, 'public', $file->file_path, basename($file->file_name));
     }
 
     private function file(Request $request, string $disk, string $path, string $name): BinaryFileResponse

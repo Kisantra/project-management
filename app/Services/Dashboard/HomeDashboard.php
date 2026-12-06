@@ -376,28 +376,33 @@ class HomeDashboard
         });
     }
 
-    /** Projects per status in workflow order (ordinal ramp), with two quick facts. */
+    /** Projects per status in workflow order, with two quick facts. */
     public function projectStatus(): array
     {
-        return $this->remember('status', function () {
+        return $this->remember('status-distribution', function () {
             $statuses = ProjectStatus::ordered()->get();
             $colors = Tone::projectStatusChart($statuses);
             $counts = (clone $this->projects())->selectRaw('status, COUNT(*) AS n')->groupBy('status')->pluck('n', 'status');
             $total = (int) $counts->sum();
 
-            $rows = $statuses->map(fn (ProjectStatus $status) => [
-                'key' => $status->key,
-                'label' => $status->label,
-                'color' => $colors[$status->key],
-                'count' => (int) ($counts[$status->key] ?? 0),
-                'percent' => $total > 0 ? round(($counts[$status->key] ?? 0) / $total * 100, 1) : 0,
-                'url' => self::url('projects') . '?' . http_build_query(['status' => [$status->key]]),
-            ])->all();
+            // Older projects can still refer to keys absent from the status catalog.
+            $labels = $statuses->pluck('label', 'key');
+            foreach ($counts->keys()->diff($labels->keys()) as $key) {
+                $labels->put($key, ucwords(str_replace('_', ' ', $key)));
+            }
+            $rows = $labels->map(fn ($label, $key) => [
+                'key' => $key,
+                'label' => $label,
+                'color' => $colors[$key] ?? 'var(--kis-status-neutral)',
+                'count' => (int) ($counts[$key] ?? 0),
+                'percent' => $total > 0 ? round(($counts[$key] ?? 0) / $total * 100, 1) : 0,
+                'url' => self::url('projects') . '?' . http_build_query(['status' => [$key]]),
+            ])->values()->all();
 
-            $open = (clone $this->openProjects());
-            $avgAge = (int) round((float) (clone $open)->selectRaw('AVG(DATEDIFF(CURDATE(), created_at)) AS d')->value('d'));
+            $open = $this->openProjects();
+            $avgAge = (clone $open)->selectRaw('AVG(DATEDIFF(CURDATE(), created_at)) AS d')->value('d');
 
-            $facts = [['value' => $avgAge . ' hr', 'label' => 'umur rata-rata proyek berjalan']];
+            $facts = [['value' => $avgAge === null ? '–' : round((float) $avgAge) . ' hari', 'label' => 'umur rata-rata proyek berjalan']];
             $facts[] = $this->isMine()
                 ? ['value' => (string) (clone $open)->whereBetween('due_date', [Carbon::today(), Carbon::today()->addDays(14)])->count(), 'label' => 'jatuh tempo 14 hari ke depan']
                 : ['value' => (string) (clone $open)->whereNull('pic_id')->count(), 'label' => 'proyek berjalan tanpa PIC'];
@@ -598,7 +603,7 @@ class HomeDashboard
      */
     public function agenda(bool $canSeeTax, int $days = 14, int $limit = 4): array
     {
-        return $this->remember('agenda:' . (int) $canSeeTax, function () use ($canSeeTax, $days, $limit) {
+        return $this->remember('agenda-days:' . (int) $canSeeTax . ':' . $days . ':' . $limit, function () use ($canSeeTax, $days, $limit) {
             $today = Carbon::today();
             $end = $today->copy()->addDays($days - 1);
             $items = [];
@@ -659,6 +664,8 @@ class HomeDashboard
                     'today' => $i === 0,
                     'weekend' => $date->isWeekend(),
                     'count' => count($dayItems),
+                    'dateLabel' => $this->dayLabel($date),
+                    'entries' => array_map(fn ($item) => array_intersect_key($item, array_flip(['title', 'sub', 'tone', 'kind'])), array_slice($dayItems, 0, $limit)),
                     'tones' => array_values(array_unique(array_column($dayItems, 'tone'))),
                     'tip' => $dayItems ? [
                         't' => $this->dayLabel($date),

@@ -181,17 +181,8 @@
                     @if($projects->count() > 0)
                     <div class="space-y-2 max-h-[420px] overflow-y-auto pr-1">
                         @foreach($projects as $project)
-                        @php
-                            // Determine status color for the card
-                            $statusColors = match($project['status']) {
-                                'draft' => ['border' => 'border-l-gray-400', 'bg' => 'hover:bg-gray-50/80 dark:hover:bg-gray-900', 'dot' => 'bg-gray-400'],
-                                'analysis', 'in_progress', 'review', 'on_hold' => ['border' => 'border-l-blue-500', 'bg' => 'hover:bg-blue-50/30 dark:hover:bg-blue-900/10', 'dot' => 'bg-blue-500'],
-                                'completed' => ['border' => 'border-l-emerald-500', 'bg' => 'hover:bg-emerald-50/30 dark:hover:bg-emerald-900/10', 'dot' => 'bg-emerald-500'],
-                                default => ['border' => 'border-l-gray-300', 'bg' => 'hover:bg-gray-50/80 dark:hover:bg-gray-900', 'dot' => 'bg-gray-300'],
-                            };
-                        @endphp
                         <a href="{{ route('filament.admin.resources.projects.view', $project['id']) }}"
-                           class="block group p-4 rounded-xl border border-l-4 {{ $statusColors['border'] }} border-gray-100 dark:border-gray-800/80 hover:border-gray-300 dark:hover:border-gray-700 bg-white dark:bg-gray-900/50 {{ $statusColors['bg'] }} transition-all duration-200">
+                           data-kis-tone="{{ $project['status_tone'] }}" style="border-left-color: var(--s-color)" class="block group p-4 rounded-xl border border-l-4 border-gray-100 dark:border-gray-800/80 hover:border-gray-300 dark:hover:border-gray-700 bg-white dark:bg-gray-900/50 hover:bg-gray-50 dark:hover:bg-gray-900 transition-all duration-200">
                             {{-- Project header --}}
                             <div class="flex items-start justify-between mb-3">
                                 <div class="flex-1 min-w-0 mr-3">
@@ -256,22 +247,7 @@
                                     @if($project['priority'] === 'urgent')
                                     <span class="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" title="Urgent"></span>
                                     @endif
-                                    {{-- Status badge with color --}}
-                                    <span class="inline-flex items-center gap-1.5 text-[10px] uppercase tracking-wider font-medium px-2 py-0.5 rounded-full
-                                        {{ match($project['status']) {
-                                            'draft' => 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400',
-                                            'analysis', 'in_progress', 'review', 'on_hold' => 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400',
-                                            'completed' => 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400',
-                                            default => 'text-gray-400 dark:text-gray-600',
-                                        } }}">
-                                        <span class="w-1.5 h-1.5 rounded-full {{ $statusColors['dot'] }}"></span>
-                                        {{ match($project['status']) {
-                                            'draft' => 'Draft',
-                                            'analysis', 'in_progress', 'review', 'on_hold' => 'Berjalan',
-                                            'completed' => 'Selesai',
-                                            default => ucfirst($project['status']),
-                                        } }}
-                                    </span>
+                                    <x-kis.badge :tone="$project['status_tone']" size="sm" dot>{{ $project['status_label'] }}</x-kis.badge>
                                 </div>
                             </div>
                         </a>

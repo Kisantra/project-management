@@ -15,7 +15,7 @@
     // For outline shapes: just use white as the line color when inverse.
     $line = $inverse ? '#ffffff' : $color;       // outline / strokes
     $solidFill = $inverse ? '#ffffff' : $color;  // filled circle bg
-    $innerInk = $inverse ? $color : '#ffffff';   // inner glyph (check / x)
+    $innerInk = $inverse ? $color : ($tone ? 'var(--kis-shape-cutout, #fff)' : '#fff');   // inner glyph (check / x)
 @endphp
 <svg width="{{ $size }}" height="{{ $size }}" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg" @if ($tone) data-kis-tone="{{ $tone }}" class="kis-tone-ink" @endif aria-hidden="true">
     @switch($shape)

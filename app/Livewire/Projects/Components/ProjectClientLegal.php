@@ -2,492 +2,247 @@
 
 namespace App\Livewire\Projects\Components;
 
-use App\Models\Project;
-use App\Models\Client;
 use App\Models\ClientDocument;
-use Livewire\Component;
-use Livewire\WithFileUploads;
-use Livewire\WithPagination;
-use Illuminate\Support\Facades\Storage;
-use Filament\Notifications\Notification;
-use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Str;
-use Filament\Forms\Concerns\InteractsWithForms;
-use Filament\Forms\Contracts\HasForms;
-use Filament\Forms\Form;
-use Filament\Forms\Components\FileUpload;
+use App\Models\Project;
+use App\Models\User;
+use App\Services\Projects\ClientDocumentFollowUp;
+use Filament\Actions\Action;
 use Filament\Actions\Concerns\InteractsWithActions;
 use Filament\Actions\Contracts\HasActions;
-use Filament\Actions\Action;
+use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Concerns\InteractsWithForms;
+use Filament\Forms\Contracts\HasForms;
+use Filament\Notifications\Notification;
+use Illuminate\Contracts\View\View;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Number;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\Computed;
+use Livewire\Component;
+use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
+use Livewire\WithFileUploads;
+use Livewire\WithPagination;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use ZipArchive;
 
 class ProjectClientLegal extends Component implements HasForms, HasActions
 {
-    use WithFileUploads, WithPagination;
-    use InteractsWithForms, InteractsWithActions;
+    use InteractsWithActions, InteractsWithForms, WithFileUploads, WithPagination;
 
     public Project $project;
-    public Client $client;
-    public $search = '';
-    public $fileTypeFilter = '';
-    public $uploaderFilter = '';
-    public $selectedDocuments = [];
-    public $previewingDocument = null;
-    
-    // Form data
-    public ?array $data = [];
+    public string $section = 'requests';
+    public string $search = '';
+    public string $fileTypeFilter = '';
+    public string $uploaderFilter = '';
+    public array $selectedDocuments = [];
 
-    protected $queryString = [
-        'search' => ['except' => ''],
-        'fileTypeFilter' => ['except' => ''],
-        'uploaderFilter' => ['except' => ''],
-    ];
+    public const FILE_TYPES = ['pdf' => 'PDF', 'image' => 'Gambar', 'document' => 'Word', 'spreadsheet' => 'Spreadsheet'];
+    private const EXTENSIONS = ['pdf' => ['pdf'], 'image' => ['jpg', 'jpeg', 'png', 'gif', 'webp'], 'document' => ['doc', 'docx'], 'spreadsheet' => ['xls', 'xlsx']];
 
-    public function mount(Project $project)
+    protected $queryString = ['search' => ['except' => ''], 'fileTypeFilter' => ['except' => ''], 'uploaderFilter' => ['except' => '']];
+
+    public function mount(Project $project): void
     {
         $this->project = $project;
-        $this->client = Client::find($project->client_id);
-        
-        if (!$this->client) {
-            throw new \Exception('Project must have an associated client');
+        if ($this->search !== '' || $this->fileTypeFilter !== '' || $this->uploaderFilter !== '') {
+            $this->section = 'files';
         }
-
-        $this->form->fill();
     }
 
-    public function form(Form $form): Form
+    private function files(): HasMany
     {
-        return $form
-            ->schema([
-                FileUpload::make('documents')
-                    ->label('Unggah Dokumen')
-                    ->multiple()
-                    ->required()
-                    ->disk('public')
-                    ->directory(function () {
-                        $sluggedName = Str::slug($this->client->name);
-                        return "clients/{$sluggedName}/Legal";
-                    })
-                    ->maxSize(10240) // 10MB per file
-                    ->maxFiles(10)
-                    ->downloadable()
-                    ->previewable()
-                    ->openable()
-                    ->reorderable()
-                    ->appendFiles()
-                    ->getUploadedFileNameForStorageUsing(
-                        fn (UploadedFile $file): string => $this->generateUniqueFileName($file)
-                    )
-                    ->helperText('Unggah satu atau beberapa dokumen sekaligus. Format yang didukung: PDF, Gambar, Word, Excel. Maksimal 10MB per file, hingga 10 file.')
-                    ->columnSpanFull(),
-            ])
-            ->statePath('data');
+        return $this->project->client->clientDocuments()->whereNotNull('file_path')->where('file_path', '!=', '');
     }
 
-    public function getDocumentsProperty()
+    #[Computed]
+    public function outstanding(): Collection
     {
-        return ClientDocument::with('user')
-            ->where('client_id', $this->project->client_id)
-            ->when($this->search, function ($query) {
-                $query->where(function ($q) {
-                    $q->where('original_filename', 'like', '%' . $this->search . '%')
-                      ->orWhere('file_path', 'like', '%' . $this->search . '%');
-                });
-            })
-            ->when($this->fileTypeFilter, function ($query) {
-                switch ($this->fileTypeFilter) {
-                    case 'pdf':
-                        $query->where('file_path', 'LIKE', '%.pdf');
-                        break;
-                    case 'image':
-                        $query->where(function ($q) {
-                            $q->where('file_path', 'LIKE', '%.jpg')
-                              ->orWhere('file_path', 'LIKE', '%.jpeg')
-                              ->orWhere('file_path', 'LIKE', '%.png')
-                              ->orWhere('file_path', 'LIKE', '%.gif');
-                        });
-                        break;
-                    case 'document':
-                        $query->where(function ($q) {
-                            $q->where('file_path', 'LIKE', '%.doc')
-                              ->orWhere('file_path', 'LIKE', '%.docx');
-                        });
-                        break;
-                    case 'spreadsheet':
-                        $query->where(function ($q) {
-                            $q->where('file_path', 'LIKE', '%.xls')
-                              ->orWhere('file_path', 'LIKE', '%.xlsx');
-                        });
-                        break;
+        return ClientDocumentFollowUp::forClient($this->project->client);
+    }
+
+    #[Computed]
+    public function documents(): LengthAwarePaginator
+    {
+        return $this->files()->with(['user:id,name', 'requirement:id,name', 'sopLegalDocument:id,name'])
+            ->when(trim($this->search) !== '', function ($query) {
+                $term = '%'.trim($this->search).'%';
+                $query->where(fn ($q) => $q->where('original_filename', 'like', $term)->orWhere('file_path', 'like', $term));
+            })->when(self::EXTENSIONS[$this->fileTypeFilter] ?? [], fn ($query, $extensions) => $query->where(function ($q) use ($extensions) {
+                foreach ($extensions as $extension) {
+                    $q->orWhere('file_path', 'like', '%.'.$extension);
                 }
-            })
-            ->when($this->uploaderFilter, function ($query) {
-                $query->where('user_id', $this->uploaderFilter);
-            })
-            ->orderBy('created_at', 'desc')
-            ->paginate(10);
+            }))->when($this->uploaderFilter !== '', fn ($q) => $q->where('user_id', $this->uploaderFilter))
+            ->latest()->orderByDesc('id')->paginate(10, ['*'], 'legalPage')->through(function (ClientDocument $file) {
+                $disk = Storage::disk('public');
+                $file->display_size = $disk->fileExists($file->file_path) ? Number::fileSize($disk->size($file->file_path), 1) : 'Ukuran tidak tersedia';
+                return $file;
+            });
     }
 
-    public function getUploadersProperty()
+    public function updated(string $property): void
     {
-        return ClientDocument::with('user')
-            ->where('client_id', $this->project->client_id)
-            ->get()
-            ->pluck('user')
-            ->filter()
-            ->unique('id')
-            ->values();
-    }
-
-    public function updatedSearch()
-    {
-        $this->resetPage();
-    }
-
-    public function updatedFileTypeFilter()
-    {
-        $this->resetPage();
-    }
-
-    public function updatedUploaderFilter()
-    {
-        $this->resetPage();
+        if (in_array($property, ['search', 'fileTypeFilter', 'uploaderFilter'], true)) {
+            $this->resetPage('legalPage');
+        }
     }
 
     public function uploadAction(): Action
     {
-        return Action::make('upload')
-            ->label('Unggah Dokumen')
-            ->icon('heroicon-o-cloud-arrow-up')
-            ->color('primary')
-            ->modalHeading('Unggah Dokumen Klien')
-            ->modalDescription('Unggah satu atau beberapa dokumen legal untuk klien ini.')
-            ->modalWidth('2xl')
+        return Action::make('upload')->label('Unggah berkas')->icon('heroicon-o-arrow-up-tray')
+            ->modalHeading('Unggah berkas klien')->modalWidth('lg')->modalFooterActionsAlignment('end')
+            ->modalSubmitActionLabel('Simpan berkas')->modalCancelActionLabel('Batal')
+            ->modalDescription(fn (array $arguments) => $this->outstanding->get($arguments['target'] ?? '')['name'] ?? $this->project->client->name)
             ->form([
-                FileUpload::make('documents')
-                    ->label('Pilih Dokumen')
-                    ->multiple()
-                    ->required()
-                    ->disk('public')
-                    ->directory(function () {
-                        $sluggedName = Str::slug($this->client->name);
-                        return "clients/{$sluggedName}/Legal";
-                    })
-                    ->maxSize(10240) // 10MB per file
-                    ->maxFiles(10)
-                    ->downloadable()
-                    ->previewable()
-                    ->openable()
-                    ->reorderable()
-                    ->appendFiles()
-                    ->getUploadedFileNameForStorageUsing(
-                        fn (UploadedFile $file): string => $this->generateUniqueFileName($file)
-                    )
-                    ->helperText('Format yang didukung: PDF, Gambar, Word, Excel. Maksimal 10MB per file, hingga 10 file.')
-                    ->columnSpanFull(),
-            ])
-            ->action(function (array $data): void {
-                $this->handleDocumentUpload($data);
+                FileUpload::make('documents')->label('Berkas')->multiple()->required()->storeFiles(false)
+                    ->acceptedFileTypes(['application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'image/gif',
+                        'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+                        'application/vnd.ms-excel', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                        'text/csv', 'text/plain', 'application/zip', 'application/x-zip-compressed'])
+                    ->reorderable()->appendFiles()->maxFiles(10)->maxSize(10240)
+                    ->helperText('Hingga 10 berkas, masing-masing maksimal 10 MB.'),
+            ])->action(function (array $data, array $arguments) {
+                $target = $arguments['target'] ?? null;
+                $paths = [];
+                $disk = Storage::disk('public');
+                try {
+                    DB::transaction(function () use ($target, $data, $disk, &$paths) {
+                        $link = [];
+                        if ($target !== null) {
+                            if (! $this->outstanding->has($target)) {
+                                throw ValidationException::withMessages(['mountedActionsData.0.documents' => 'Persyaratan ini sudah tidak menunggu berkas.']);
+                            }
+                            [$source, $id] = explode(':', $target);
+                            $link[$source === 'req' ? 'requirement_id' : 'sop_legal_document_id'] = $id;
+                        }
+                        foreach ($data['documents'] as $file) {
+                            abort_unless($file instanceof TemporaryUploadedFile, 422);
+                            $path = $file->store($this->project->client->getLegalFolderPath(), 'public');
+                            throw_unless($path && $disk->fileExists($path), \RuntimeException::class, 'Berkas gagal disimpan.');
+                            $paths[] = $path;
+                            $this->project->client->clientDocuments()->create($link + [
+                                'user_id' => auth()->id(), 'original_filename' => $file->getClientOriginalName(),
+                                'file_path' => $path, 'status' => 'pending_review',
+                            ]);
+                        }
+                    });
+                } catch (\Throwable $error) {
+                    $disk->delete($paths);
+                    throw $error;
+                }
+                $this->refreshDocuments();
+                Notification::make()->success()->title(count($paths).' berkas disimpan')->send();
             });
     }
 
     public function previewAction(): Action
     {
-        return Action::make('preview')
-            ->label('Pratinjau')
-            ->icon('heroicon-o-eye')
-            ->color('info')
-            ->modalContent(function (array $arguments) {
-                $document = ClientDocument::with('user')->find($arguments['document']);
-                return view('filament.modals.document-preview', ['record' => $document]);
-            })
-            ->modalWidth('7xl')
-            ->slideOver();
+        return Action::make('preview')->label('Pratinjau berkas')->modalWidth('5xl')->modalSubmitAction(false)
+            ->modalCancelActionLabel('Tutup')->modalContent(function (array $arguments) {
+                $file = $this->files()->findOrFail($arguments['document'] ?? 0);
+
+                return view('livewire.projects.components.project-legal-preview', [
+                    'file' => $file, 'url' => route('projects.legal.file', [$this->project, $file->id]),
+                ]);
+            });
     }
 
     public function deleteAction(): Action
     {
-        return Action::make('delete')
-            ->label('Hapus')
-            ->icon('heroicon-o-trash')
-            ->color('danger')
-            ->requiresConfirmation()
-            ->modalHeading('Hapus Dokumen')
-            ->modalDescription('Apakah Anda yakin ingin menghapus dokumen ini? Tindakan ini tidak dapat dibatalkan.')
-            ->action(function (array $arguments): void {
-                $this->handleDocumentDelete($arguments['document']);
+        return Action::make('delete')->label('Hapus berkas')->color('danger')->requiresConfirmation()
+            ->modalDescription(fn (array $arguments) => $this->files()->findOrFail($arguments['document'] ?? 0)->file_name)
+            ->modalSubmitActionLabel('Hapus')->modalCancelActionLabel('Batal')
+            ->action(function (array $arguments) {
+                $file = $this->files()->findOrFail($arguments['document'] ?? 0);
+                $file->delete();
+                if (! ClientDocument::where('file_path', $file->file_path)->exists()) {
+                    Storage::disk('public')->delete($file->file_path);
+                }
+                $this->selectedDocuments = array_values(array_diff($this->selectedDocuments, [$file->id]));
+                $this->refreshDocuments();
+                Notification::make()->success()->title('Berkas dihapus')->send();
             });
+    }
+
+    private function refreshDocuments(): void
+    {
+        unset($this->documents, $this->outstanding);
+        $this->resetPage('legalPage');
+        $client = $this->project->client;
+        foreach ($client->userClients()->distinct()->pluck('user_id') as $userId) {
+            foreach (['client_checklist', 'client_requirements', 'client_groups', 'client_additional_docs', 'client_doc_stats', 'overview_doc_checklist', 'overview_requirements'] as $prefix) {
+                Cache::forget("{$prefix}_{$userId}_{$client->id}");
+            }
+        }
+    }
+
+    public function downloadDocument(int $documentId): ?BinaryFileResponse
+    {
+        $file = $this->files()->findOrFail($documentId);
+        $disk = Storage::disk('public');
+        if (! $disk->fileExists($file->file_path)) {
+            Notification::make()->warning()->title('Berkas tidak ditemukan di penyimpanan')->send();
+            return null;
+        }
+
+        return response()->download($disk->path($file->file_path), basename($file->file_name));
+    }
+
+    public function selectAllDocuments(): void
+    {
+        $this->selectedDocuments = array_values(array_unique(array_merge($this->selectedDocuments, $this->documents->pluck('id')->all())));
     }
 
     public function downloadZipAction(): Action
     {
-        return Action::make('downloadZip')
-            ->label('Unduh ZIP')
-            ->icon('heroicon-o-archive-box-arrow-down')
-            ->color('success')
-            ->requiresConfirmation()
-            ->modalHeading('Unduh sebagai ZIP')
-            ->modalDescription('Ini akan membuat file ZIP yang berisi semua dokumen yang dipilih.')
-            ->action(function (): void {
-                $this->downloadSelectedAsZip();
-            })
-            ->visible(fn(): bool => !empty($this->selectedDocuments));
+        return Action::make('downloadZip')->label('Unduh ZIP')->icon('heroicon-o-arrow-down-tray')
+            ->visible(fn () => filled($this->selectedDocuments))
+            ->requiresConfirmation()->modalHeading('Unduh berkas terpilih?')->modalDescription('Berkas akan digabungkan dalam satu arsip ZIP.')
+            ->modalSubmitActionLabel('Unduh ZIP')->modalCancelActionLabel('Batal')
+            ->action(fn () => $this->downloadSelectedAsZip());
     }
 
-    protected function handleDocumentUpload(array $data): void
+    public function downloadSelectedAsZip(): ?BinaryFileResponse
     {
-        if (isset($data['documents']) && is_array($data['documents'])) {
-            $uploadedCount = 0;
-            $failedCount = 0;
-            
-            foreach ($data['documents'] as $filePath) {
-                try {
-                    ClientDocument::create([
-                        'client_id' => $this->project->client_id,
-                        'user_id' => auth()->id(),
-                        'file_path' => $filePath,
-                        'original_filename' => $this->getOriginalFileName($filePath),
-                    ]);
-                    $uploadedCount++;
-                } catch (\Exception $e) {
-                    $failedCount++;
-                    \Log::error('Gagal menyimpan dokumen: ' . $e->getMessage(), [
-                        'file_path' => $filePath,
-                        'client_id' => $this->project->client_id,
-                        'error' => $e->getMessage()
-                    ]);
-                }
-            }
-            
-            if ($uploadedCount > 0) {
-                Notification::make()
-                    ->title('Dokumen berhasil diunggah')
-                    ->body($uploadedCount === 1 
-                        ? "1 dokumen telah diunggah." 
-                        : "{$uploadedCount} dokumen telah diunggah."
-                    )
-                    ->success()
-                    ->send();
-            }
-            
-            if ($failedCount > 0) {
-                Notification::make()
-                    ->title('Beberapa unggahan gagal')
-                    ->body("{$failedCount} dokumen gagal diunggah. Silakan cek log untuk detail.")
-                    ->warning()
-                    ->send();
-            }
-
-            $this->resetPage();
-        } else {
-            Notification::make()
-                ->title('Tidak ada dokumen yang dipilih')
-                ->body('Silakan pilih minimal satu dokumen untuk diunggah.')
-                ->warning()
-                ->send();
+        $disk = Storage::disk('public');
+        $files = $this->files()->whereKey($this->selectedDocuments)->get()->filter(fn ($file) => $disk->fileExists($file->file_path));
+        if ($files->isEmpty()) {
+            Notification::make()->warning()->title('Tidak ada berkas yang dapat diunduh')->send();
+            return null;
         }
-    }
 
-    protected function handleDocumentDelete($documentId): void
-    {
+        $path = tempnam(sys_get_temp_dir(), 'legal-');
+        $zip = new ZipArchive();
         try {
-            $document = ClientDocument::findOrFail($documentId);
-            
-            // Delete file from storage
-            Storage::disk('public')->delete($document->file_path);
-            
-            // Delete database record
-            $document->delete();
-            
-            Notification::make()
-                ->title('Dokumen berhasil dihapus')
-                ->success()
-                ->send();
-                
-            $this->resetPage();
-            
-        } catch (\Exception $e) {
-            Notification::make()
-                ->title('Gagal menghapus dokumen')
-                ->body('Terjadi kesalahan saat menghapus dokumen.')
-                ->danger()
-                ->send();
-        }
-    }
-
-    public function downloadDocument($documentId)
-    {
-        $document = ClientDocument::findOrFail($documentId);
-        $filePath = Storage::disk('public')->path($document->file_path);
-        $originalName = $document->original_filename ?? basename($document->file_path);
-        
-        if (!file_exists($filePath)) {
-            Notification::make()
-                ->title('File tidak ditemukan')
-                ->body('File yang diminta tidak dapat ditemukan.')
-                ->danger()
-                ->send();
-            return;
-        }
-        
-        return response()->download($filePath, $originalName);
-    }
-
-    public function downloadSelectedAsZip()
-    {
-        if (empty($this->selectedDocuments)) {
-            Notification::make()
-                ->title('Tidak ada dokumen yang dipilih')
-                ->body('Silakan pilih minimal satu dokumen untuk diunduh.')
-                ->warning()
-                ->send();
-            return;
-        }
-
-        return $this->downloadAsZip($this->selectedDocuments);
-    }
-
-    public function toggleDocumentSelection($documentId)
-    {
-        if (in_array($documentId, $this->selectedDocuments)) {
-            $this->selectedDocuments = array_diff($this->selectedDocuments, [$documentId]);
-        } else {
-            $this->selectedDocuments[] = $documentId;
-        }
-    }
-
-    public function selectAllDocuments()
-    {
-        $this->selectedDocuments = $this->documents->pluck('id')->toArray();
-    }
-
-    public function deselectAllDocuments()
-    {
-        $this->selectedDocuments = [];
-    }
-
-    // Helper Methods
-
-    private function generateUniqueFileName(UploadedFile $file): string
-    {
-        $originalName = pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME);
-        $extension = $file->getClientOriginalExtension();
-        $cleanName = Str::slug($originalName);
-        $timestamp = now()->format('Ymd_His');
-        
-        return "{$cleanName}_{$timestamp}.{$extension}";
-    }
-
-    private function getOriginalFileName(string $filePath): string
-    {
-        $basename = basename($filePath);
-        
-        // Remove timestamp pattern if exists
-        $pattern = '/^(.+)_\d{8}_\d{6}(\..+)$/';
-        if (preg_match($pattern, $basename, $matches)) {
-            return $matches[1] . $matches[2];
-        }
-        
-        return $basename;
-    }
-
-    private function isPreviewable(string $filePath): bool
-    {
-        $extension = strtolower(pathinfo($filePath, PATHINFO_EXTENSION));
-        return in_array($extension, ['pdf', 'jpg', 'jpeg', 'png']);
-    }
-
-    public function getFileType(string $filePath): string
-    {
-        $extension = strtolower(pathinfo($filePath, PATHINFO_EXTENSION));
-        return match($extension) {
-            'pdf' => 'PDF Dokumen',
-            'jpg', 'jpeg', 'png', 'gif' => 'File Gambar',
-            'doc', 'docx' => 'Dokumen Word',
-            'xls', 'xlsx' => 'Spreadsheet Excel',
-            default => 'Dokumen',
-        };
-    }
-
-    public function getFileTypeColor(string $filePath): string
-    {
-        $extension = strtolower(pathinfo($filePath, PATHINFO_EXTENSION));
-        return match($extension) {
-            'pdf' => 'red',
-            'jpg', 'jpeg', 'png', 'gif' => 'blue',
-            'doc', 'docx' => 'indigo',
-            'xls', 'xlsx' => 'green',
-            default => 'gray',
-        };
-    }
-
-    public function getFileSize(string $filePath): string
-    {
-        try {
-            $size = Storage::disk('public')->size($filePath);
-            return $this->formatBytes($size);
-        } catch (\Exception $e) {
-            return 'Tidak diketahui';
-        }
-    }
-
-    private function formatBytes(int $bytes): string
-    {
-        $units = ['B', 'KB', 'MB', 'GB'];
-        
-        for ($i = 0; $bytes > 1024 && $i < count($units) - 1; $i++) {
-            $bytes /= 1024;
-        }
-        
-        return round($bytes, 2) . ' ' . $units[$i];
-    }
-
-    private function downloadAsZip(array $documentIds)
-    {
-        $documents = ClientDocument::whereIn('id', $documentIds)->get();
-        
-        if ($documents->isEmpty()) {
-            Notification::make()
-                ->title('Tidak ada dokumen untuk diunduh')
-                ->warning()
-                ->send();
-            return;
-        }
-
-        $zip = new \ZipArchive();
-        $sluggedClientName = Str::slug($this->client->name);
-        $zipFileName = "{$sluggedClientName}-legal-documents-" . now()->format('Y-m-d-H-i-s') . '.zip';
-        $zipPath = storage_path('app/temp/' . $zipFileName);
-        
-        if (!file_exists(dirname($zipPath))) {
-            mkdir(dirname($zipPath), 0755, true);
-        }
-        
-        if ($zip->open($zipPath, \ZipArchive::CREATE) === TRUE) {
-            foreach ($documents as $document) {
-                $filePath = Storage::disk('public')->path($document->file_path);
-                $originalName = $document->original_filename ?? basename($document->file_path);
-                
-                if (file_exists($filePath)) {
-                    $zip->addFile($filePath, $originalName);
+            throw_unless($zip->open($path, ZipArchive::OVERWRITE) === true, \RuntimeException::class, 'Arsip gagal dibuka.');
+            foreach ($files as $file) {
+                $name = basename(str_replace('\\', '/', $file->file_name));
+                while ($zip->locateName($name) !== false) {
+                    $name = $file->id.'-'.$name;
                 }
+                throw_unless($zip->addFile($disk->path($file->file_path), $name), \RuntimeException::class, 'Berkas gagal diarsipkan.');
             }
-            $zip->close();
-            
-            return response()->download($zipPath, $zipFileName)->deleteFileAfterSend();
+            throw_unless($zip->close(), \RuntimeException::class, 'Arsip gagal disimpan.');
+            return response()->download($path, Str::slug($this->project->client->name).'-dokumen.zip')->deleteFileAfterSend();
+        } catch (\Throwable $error) {
+            @unlink($path);
+            throw $error;
         }
-        
-        Notification::make()
-            ->title('Gagal membuat file ZIP')
-            ->body('Tidak dapat membuat arsip ZIP. Silakan coba lagi.')
-            ->danger()
-            ->send();
     }
 
-    public function render()
+    public function render(): View
     {
+        $archive = $this->section === 'files';
         return view('livewire.projects.components.project-client-legal', [
-            'documents' => $this->documents,
-            'uploaders' => $this->uploaders,
+            'outstanding' => $this->outstanding,
+            'fileCount' => $this->files()->count(),
+            'documents' => $archive ? $this->documents : null,
+            'uploaders' => $archive ? User::whereIn('id', $this->files()->select('user_id'))->orderBy('name')->get(['id', 'name']) : collect(),
         ]);
     }
 }

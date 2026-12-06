@@ -10,11 +10,10 @@ use Illuminate\Support\Carbon;
 use Livewire\Attributes\Url;
 
 /**
- * Main dashboard (docs/mockups/dashboard-redesign.html), in the order of three
- * questions: what needs doing today, how the office is doing, what changed.
+ * Operations dashboard with project and tax analysis, deadlines and recent activity.
  *
  * Scope "kantor" (everything) or "saya" (the user's own clients, projects and
- * tasks), kept in ?lingkup=. The header, brief and action cards render here;
+ * tasks), kept in ?lingkup=. The header and priority cards render here;
  * every other block is a lazy App\Livewire\Dashboard\Home\Section keyed by
  * scope, so switching scope reloads them.
  */

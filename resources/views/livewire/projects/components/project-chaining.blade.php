@@ -12,14 +12,6 @@
             $childUrl = \App\Filament\Resources\ProjectResource::getUrl('view', ['record' => $child]);
             $transferredCount = $this->transferredFileCount;
 
-            $statusLabel = $child->statusRecord?->label ?? ucfirst(str_replace('_', ' ', $child->status));
-            $statusColor = match ($child->statusRecord?->category) {
-                'not_started' => 'gray',
-                'active'      => 'info',
-                'done'        => 'success',
-                'closed'      => 'danger',
-                default       => 'gray',
-            };
         @endphp
 
         <div class="mt-6">
@@ -37,9 +29,7 @@
                                 {{ $child->name }}
                             </a>
                             <div class="flex items-center gap-2 flex-wrap">
-                                <x-filament::badge :color="$statusColor" size="sm">
-                                    {{ $statusLabel }}
-                                </x-filament::badge>
+                                <x-kis.badge :tone="$child->status_tone" size="sm" dot>{{ $child->status_label }}</x-kis.badge>
                                 @if($child->priority && $child->priority !== 'normal')
                                     <x-filament::badge
                                         :color="$child->priority === 'urgent' ? 'danger' : 'gray'"

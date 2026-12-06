@@ -7,6 +7,7 @@ use App\Models\Comment;
 use App\Models\Project;
 use App\Models\Sop;
 use App\Models\SubmittedDocument;
+use App\Services\Projects\WorkingPaperSetup;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Grid;
 use Filament\Forms\Components\Placeholder;
@@ -100,13 +101,15 @@ class ProjectChaining extends Component implements HasForms
                                 ->required()
                                 ->live()
                                 ->native(false)
-                                ->helperText('SOP menentukan langkah-langkah, tugas, dan daftar dokumen yang harus disiapkan di proyek baru.')
+                                ->helperText('Proyek baru akan menggunakan tahapan, tugas, dokumen wajib, dan kertas kerja dari SOP ini.')
                                 ->afterStateUpdated(function (Set $set) {
                                     // Reset semua file_assignments saat SOP berubah —
                                     // req doc IDs dari SOP lama tidak valid untuk SOP baru.
                                     $set('file_assignments', $this->emptyFileAssignments());
                                 })
                                 ->columnSpanFull(),
+
+                            ProjectResource::projectPaperYearField(),
 
                             Select::make('type')
                                 ->label('Tipe Proyek')
@@ -495,6 +498,8 @@ class ProjectChaining extends Component implements HasForms
                     'status'            => 'draft',
                     'due_date'          => $data['due_date'],
                 ]);
+
+                WorkingPaperSetup::applySop($newProject, $data['working_paper_year'] ?? null, auth()->id());
 
                 $sopReqDocToNew = [];
 

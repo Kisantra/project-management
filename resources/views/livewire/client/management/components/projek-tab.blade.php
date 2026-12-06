@@ -166,36 +166,7 @@
 
         {{-- Status --}}
         <td class="whitespace-nowrap px-6 py-4">
-            @php
-            $statusConfig = [
-            'draft' => ['class' => 'bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300', 'label' => 'Draft'],
-            'analysis' => ['class' => 'bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300', 'label' =>
-            'Analysis'],
-            'in_progress' => ['class' => 'bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300', 'label' =>
-            'In Progress', 'pulse' => true],
-            'review' => ['class' => 'bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300', 'label' =>
-            'Review'],
-            'completed' => ['class' => 'bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300', 'label'
-            => 'Completed'],
-            'completed (Not Payed Yet)' => ['class' => 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/40
-            dark:text-yellow-300', 'label' => 'Not Paid'],
-            'canceled' => ['class' => 'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300', 'label' =>
-            'Canceled']
-            ];
-            $statusConf = $statusConfig[$project->status] ?? $statusConfig['draft'];
-            @endphp
-
-            <span
-                class="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium {{ $statusConf['class'] }}">
-                @if(isset($statusConf['pulse']) && $statusConf['pulse'])
-                <span class="relative flex h-2 w-2">
-                    <span
-                        class="absolute inline-flex h-full w-full animate-ping rounded-full bg-blue-400 opacity-75"></span>
-                    <span class="relative inline-flex h-2 w-2 rounded-full bg-blue-500"></span>
-                </span>
-                @endif
-                {{ $statusConf['label'] }}
-            </span>
+            <x-kis.badge :tone="$project->status_tone" dot>{{ $project->status_label }}</x-kis.badge>
         </td>
 
         {{-- PIC --}}

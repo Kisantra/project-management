@@ -887,7 +887,7 @@ class ProsesClientIntake extends Page
         $this->projectFormGroup->model($project);
         $this->projectFormGroup->getChildComponentContainer()->saveRelationships();
 
-        app(ProjectCreator::class)->afterCreate($project, $data['userProject'] ?? []);
+        app(ProjectCreator::class)->afterCreate($project, $data['userProject'] ?? [], $data['working_paper_year'] ?? null);
 
         return $project;
     }

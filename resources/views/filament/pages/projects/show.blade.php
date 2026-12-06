@@ -1,35 +1,7 @@
 <x-filament-panels::page>
-    <style>
-        /* Helpers still used by the PIC picker component rendered inside the "Tim & PIC" tab. */
-        .custom-scrollbar::-webkit-scrollbar { width: 5px; height: 5px; }
-        .custom-scrollbar::-webkit-scrollbar-track { background: #f1f1f1; border-radius: 5px; }
-        .custom-scrollbar::-webkit-scrollbar-thumb { background: #d1d5db; border-radius: 5px; }
-        .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #9ca3af; }
-        .dark .custom-scrollbar::-webkit-scrollbar-track { background: #1f2937; }
-        .dark .custom-scrollbar::-webkit-scrollbar-thumb { background: #4b5563; }
-        .dark .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #6b7280; }
-        .pic-button { transition: box-shadow .2s cubic-bezier(0.4, 0, 0.2, 1), transform .2s cubic-bezier(0.4, 0, 0.2, 1); }
-        .pic-button:hover { transform: translateY(-1px); box-shadow: 0 4px 12px 0 rgba(0, 0, 0, 0.1); }
-        .pic-button:active { transform: translateY(0); }
-        .pic-modal-backdrop { backdrop-filter: blur(4px); background-color: rgba(0, 0, 0, 0.25); }
-        .user-selection-item { transition: box-shadow .15s ease-out, transform .15s ease-out; }
-        .user-selection-item:hover { transform: translateY(-1px); box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06); }
-        .avatar-ring { transition: box-shadow .2s ease-out; }
-        @media (prefers-reduced-motion: reduce) {
-            .pic-button, .user-selection-item, .avatar-ring { transition: none; }
-            .pic-button:hover, .user-selection-item:hover { transform: none; }
-        }
-    </style>
     @php
         $steps = $record->steps->sortBy('order')->values();
         $statusRecord = $record->statusRecord;
-        $statusLabel = $statusRecord?->label ?? ucwords(str_replace('_', ' ', $record->status));
-        $statusTone = match ($statusRecord?->category) {
-            'done'   => 'ok',
-            'active' => 'info',
-            'closed' => 'bad',
-            default  => 'none',
-        };
 
         $isManager = ! auth()->user()->hasRole(['staff', 'client']);
         $clientActive = $record->client?->status === 'Active';
@@ -37,7 +9,7 @@
         $canChangeTaskStatus = $canEditItems && $record->status !== 'completed';
         $isProjectLocked = $this->isProjectLocked();
         $overdue = $record->due_date && $record->due_date->isPast() && $statusRecord?->category !== 'done';
-        $members = $record->teamMembers;
+        $members = $record->teamMembers->unique('id')->values();
 
         // Countdown next to the due date ("6 hari lagi", "lewat 11 bulan"). Not
         // shown once the project is done: a past date is no longer a problem then.
@@ -223,7 +195,7 @@
 
                     return $row + ['step' => $g['step'], 'rank' => $rank];
                 });
-        })->sortBy([['rank', 'asc'], [fn ($r) => $r['step']->order, 'asc']])->values();
+        })->sortBy([['rank', 'asc'], ['step.order', 'asc']])->values();
         $stepsDone = collect($groups)->filter(fn ($g) => $g['step']->status === 'completed')->count();
 
         // Finished steps start collapsed; everything still in play starts open.
@@ -244,22 +216,28 @@
     <div
         class="pd"
         x-data="{
-            tab: window.location.hash.slice(1) || (@js(array_keys(\App\Models\WorkingPaper::SHEETS)).includes(new URLSearchParams(window.location.search).get('lembar')) ? 'kertas-kerja' : 'ringkasan'),
+            tab: 'ringkasan',
             tabs: @js(array_column($tabItems, 'key')),
             filter: 'all',
             q: '',
             tick: 0,
             open: @js($openGroups),
             init() {
-                if (! this.tabs.includes(this.tab)) this.tab = 'ringkasan';
-                this.$watch('tab', (v) => history.replaceState(null, '', '#' + v));
+                this.syncLocationTab();
+                this.$watch('tab', (v) => history.replaceState(history.state, '', '#' + v));
                 // Row states live in data attributes that Livewire morphs on every
                 // round trip; bump a counter so the filters re-read them.
-                Livewire.hook('morphed', () => this.tick++);
+                this.$wire.$hook('morphed', () => this.tick++);
             },
-            focusTab(key) {
+            syncLocationTab() {
+                const hash = location.hash.slice(1);
+                const worksheet = @js(array_keys(\App\Models\WorkingPaper::SHEETS)).includes(new URLSearchParams(location.search).get('lembar'));
+                this.tab = this.tabs.includes(hash) ? hash : (!hash && worksheet ? 'kertas-kerja' : 'ringkasan');
+            },
+            focusTab(key, scrollToTabs = false) {
                 this.tab = key;
                 document.getElementById('pd-tab-' + key).focus({ preventScroll: true });
+                if (scrollToTabs) this.$nextTick(() => this.$refs.projectTabs.scrollIntoView({ block: 'nearest' }));
             },
             revealTab(key) {
                 const bar = this.$refs.projectTabs;
@@ -295,14 +273,18 @@
             // scrolling the row (or the step) into view.
             goTo(sid, elId = null, filter = 'all') {
                 this.tab = 'alur'; this.filter = filter; this.q = ''; this.open[sid] = true;
-                this.$nextTick(() => document.getElementById(elId || ('step-' + sid))?.scrollIntoView({ behavior: 'smooth', block: 'center' }));
+                this.$nextTick(() => {
+                    const target = elId ? document.getElementById(elId) : document.querySelector('#step-' + sid + ' .pd-grp');
+                    target?.focus({ preventScroll: true });
+                    target?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'center' });
+                });
             },
         }"
-        x-on:hashchange.window="if (tabs.includes(location.hash.slice(1))) tab = location.hash.slice(1)"
+        x-on:hashchange.window="syncLocationTab()" x-on:popstate.window="syncLocationTab()"
     >
         {{-- ============ META: one line of facts under the page heading ============ --}}
         <div class="pd-meta" aria-label="Ringkasan proyek">
-            <span class="pd-pill pd-t-{{ $statusTone }}"><span class="pd-dot"></span>{{ $statusLabel }}</span>
+            <x-kis.badge :tone="$record->status_tone" dot>{{ $record->status_label }}</x-kis.badge>
 
             @if ($record->client)
                 <a href="{{ \App\Filament\Resources\ClientResource::getUrl('view', ['record' => $record->client]) }}"
@@ -311,7 +293,7 @@
                 </a>
             @endif
 
-            <button type="button" class="pd-meta-item" x-on:click="tab = 'tim'" title="Lihat tim proyek">
+            <button type="button" x-show="tab !== 'ringkasan'" x-cloak class="pd-meta-item" x-on:click="tab = 'tim'" title="Lihat tim proyek">
                 <span class="pd-k">PIC</span>
                 @if ($record->pic)
                     <span class="pd-av">@include('livewire.projects.partials.avatar', ['user' => $record->pic])</span>{{ $record->pic->name }}
@@ -320,7 +302,7 @@
                 @endif
             </button>
 
-            <button type="button" class="pd-meta-item" x-on:click="tab = 'tim'" title="Lihat tim proyek">
+            <button type="button" x-show="tab !== 'ringkasan'" x-cloak class="pd-meta-item" x-on:click="tab = 'tim'" title="Lihat tim proyek">
                 <span class="pd-k">Tim</span>
                 @if ($members->isNotEmpty())
                     <span class="pd-avs">
@@ -337,7 +319,7 @@
             </button>
 
             @if ($record->due_date)
-                <span class="pd-meta-item">
+                <span class="pd-meta-item" x-show="tab !== 'ringkasan'" x-cloak>
                     <x-heroicon-m-calendar class="pd-ic" />{{ $record->due_date->translatedFormat('d M Y') }}
                     @if ($dueText)
                         <b class="pd-due pd-due-{{ $dueTone }}">{{ $dueText }}</b>
@@ -346,7 +328,7 @@
             @endif
 
             @if ($record->sop)
-                <span class="pd-meta-item" title="Tahapan proyek ini mengikuti SOP {{ $record->sop->name }}">
+                <span class="pd-meta-item" x-show="tab !== 'ringkasan'" x-cloak title="Tahapan proyek ini mengikuti SOP {{ $record->sop->name }}">
                     <x-heroicon-m-square-3-stack-3d class="pd-ic" />{{ $record->sop->name }}
                 </span>
             @endif
@@ -372,7 +354,7 @@
 
         {{-- ============ PROGRESS: one bar split by what is actually done ============ --}}
         @if ($tot['items'] > 0)
-            <div class="pd-progress">
+            <div class="pd-progress" x-show="tab !== 'ringkasan'" x-cloak>
                 <span class="pd-progress-num"><b>{{ $tot['done'] }}</b>/{{ $tot['items'] }} selesai</span>
                 <div class="pd-pbar" role="img"
                      aria-label="{{ $tot['docsDone'] }} dokumen disetujui, {{ $tot['tasksDone'] }} tugas selesai, {{ $tot['review'] }} menunggu review, {{ $tot['open'] }} terbuka">
@@ -584,7 +566,7 @@
                                             {{-- The filter state sits on the inner row, not on this x-data
                                                  root: Livewire's morph skipped attribute patches on the
                                                  Alpine root while a filter was active, leaving it stale. --}}
-                                            <div wire:key="task-{{ $m->id }}" id="pd-task-{{ $m->id }}" x-show="hit($el.firstElementChild)" x-data="{ comments: false, menu: false }">
+                                            <div wire:key="task-{{ $m->id }}" id="pd-task-{{ $m->id }}" tabindex="-1" x-show="hit($el.firstElementChild)" x-data="{ comments: false, menu: false }">
                                                 <div data-pd-row data-k="task" data-g="{{ $sid }}" data-st="{{ $row['state'] }}" data-n="{{ mb_strtolower($m->title) }}"
                                                      @class(['pd-task', 'is-done' => $row['state'] === 'done'])>
                                                     <input type="checkbox" class="pd-check"
@@ -657,223 +639,21 @@
             @endif
         </div>
 
-        {{-- ============ PANEL: RINGKASAN ============
-             Entry point for a PIC who drops by to check on the project: the
-             brief, what needs doing next, where each step stands, and the
-             facts. The checklist stays the place where the work happens. --}}
-        <div x-show="tab === 'ringkasan'" x-cloak role="tabpanel" id="pd-panel-ringkasan" aria-labelledby="pd-tab-ringkasan" tabindex="0" class="pd-sum">
-            <div class="pd-sum-main">
-                {{-- Brief --}}
-                <section class="pd-panel">
-                    <header class="pd-sec-hd">
-                        <h2 class="pd-h">Brief proyek</h2>
-                        @unless ($isProjectLocked)
-                            <a href="{{ \App\Filament\Resources\ProjectResource::getUrl('edit', ['record' => $record]) }}" class="pd-btn">
-                                <x-heroicon-m-pencil-square class="pd-ic" />Edit
-                            </a>
-                        @endunless
-                    </header>
-                    <div class="pd-pad">
-                        @if (filled(strip_tags((string) $record->description)))
-                            <div class="prose prose-sm max-w-none dark:prose-invert pd-brief">
-                                {!! str($record->description)->sanitizeHtml() !!}
-                            </div>
-                        @else
-                            <p class="pd-muted-text pd-flush">Belum ada brief. Tulis konteks kasus, ruang lingkup, dan hasil yang diharapkan supaya tim tidak perlu bertanya ulang.</p>
-                        @endif
-                    </div>
-                </section>
-
-                {{-- Action queue --}}
-                <section class="pd-panel">
-                    <header class="pd-sec-hd">
-                        <h2 class="pd-h">Perlu tindakan <span class="pd-count">{{ $actionQueue->count() }}</span></h2>
-                        @if ($actionQueue->count() > 0)
-                            <button type="button" class="pd-btn" x-on:click="tab = 'alur'; filter = 'open'; q = ''">Lihat semua di checklist</button>
-                        @endif
-                    </header>
-                    @if ($actionQueue->isEmpty())
-                        <p class="pd-muted-text pd-pad pd-flush">{{ $tot['items'] > 0 ? 'Semua dokumen dan tugas sudah selesai.' : 'Belum ada dokumen atau tugas di proyek ini.' }}</p>
-                    @else
-                        <ul class="pd-queue">
-                            @foreach ($actionQueue->take(6) as $item)
-                                @php $m = $item['model']; $isDoc = $item['kind'] === 'doc'; @endphp
-                                <li>
-                                    @if ($isDoc)
-                                        <span @class(['pd-glyph', 'pd-g-' . match ($m->status) { 'pending_review', 'uploaded' => 'review', 'rejected' => 'bad', default => 'open' }])></span>
-                                    @else
-                                        <span @class(['pd-glyph pd-glyph-sq', 'pd-g-bad' => $m->status === 'blocked', 'pd-g-open' => $m->status !== 'blocked'])></span>
-                                    @endif
-                                    <span class="pd-item">
-                                        <span class="pd-item-name" title="{{ $isDoc ? $m->name : $m->title }}">{{ $isDoc ? $m->name : $m->title }}</span>
-                                        <span class="pd-item-desc">{{ str_pad($item['step']->order, 2, '0', STR_PAD_LEFT) }} · {{ $item['step']->name }}</span>
-                                    </span>
-                                    <span class="pd-pill pd-badge pd-t-{{ $item['meta']['tone'] }}"><x-filament::icon :icon="$item['meta']['icon']" class="pd-pill-ic" />{{ $item['meta']['label'] }}</span>
-                                    @if ($isDoc)
-                                        <button type="button" class="pd-cta pd-cta-{{ $ctaVariant($item['action'], $item['step']->id) }}"
-                                                x-on:click="$dispatch('open-modal', { id: 'document-modal-{{ $m->id }}' })">
-                                            <x-filament::icon :icon="$cta[$item['action']]['icon']" class="pd-cta-ic" />{{ $item['action'] }}
-                                        </button>
-                                    @else
-                                        <button type="button" class="pd-cta pd-cta-neutral" x-on:click="goTo({{ $item['step']->id }}, 'pd-task-{{ $m->id }}')">
-                                            Buka<x-filament::icon icon="heroicon-m-arrow-right" class="pd-cta-ic" />
-                                        </button>
-                                    @endif
-                                </li>
-                            @endforeach
-                        </ul>
-                        @if ($actionQueue->count() > 6)
-                            <p class="pd-sec-ft">+{{ $actionQueue->count() - 6 }} item lainnya di checklist</p>
-                        @endif
-                    @endif
-                </section>
-
-                {{-- Step position --}}
-                @if ($groups)
-                    <section class="pd-panel">
-                        <header class="pd-sec-hd">
-                            <h2 class="pd-h">Posisi tahapan</h2>
-                            <span class="pd-k">{{ $stepsDone }}/{{ count($groups) }} tahap selesai</span>
-                        </header>
-                        <ol class="pd-stepper">
-                            @foreach ($groups as $g)
-                                @php $st = $g['step']->status; @endphp
-                                <li>
-                                    <button type="button" class="pd-step" x-on:click="goTo({{ $g['step']->id }})">
-                                        <span @class(['pd-glyph', 'pd-g-done' => $st === 'completed', 'pd-g-run' => $st === 'in_progress', 'pd-g-open' => ! in_array($st, ['completed', 'in_progress'], true)])>
-                                            @if ($st === 'completed')<x-heroicon-m-check />@endif
-                                        </span>
-                                        <span class="pd-step-body">
-                                            <span class="pd-step-line">
-                                                <span class="pd-grp-no">{{ str_pad($g['step']->order, 2, '0', STR_PAD_LEFT) }}</span>
-                                                <span class="pd-step-name">{{ $g['step']->name }}</span>
-                                                <span class="pd-pill pd-t-{{ $g['meta']['tone'] }}">{{ $g['meta']['label'] }}</span>
-                                            </span>
-                                            @if ($g['block'])
-                                                <span class="pd-step-sub">{{ implode(' · ', $g['block']['parts']) }}</span>
-                                            @endif
-                                        </span>
-                                        <span class="pd-step-prog">{{ $g['total'] > 0 ? $g['done'] . '/' . $g['total'] : '–' }}</span>
-                                    </button>
-                                </li>
-                            @endforeach
-                        </ol>
-                    </section>
-                @endif
-            </div>
-
-            <aside class="pd-sum-side">
-                {{-- Facts --}}
-                <section class="pd-panel">
-                    <header class="pd-sec-hd"><h2 class="pd-h">Info proyek</h2></header>
-                    <dl class="pd-info">
-                        <div><dt>Status</dt><dd><span class="pd-pill pd-t-{{ $statusTone }}"><span class="pd-dot"></span>{{ $statusLabel }}</span></dd></div>
-                        @if ($record->client)
-                            <div><dt>Klien</dt><dd><a href="{{ \App\Filament\Resources\ClientResource::getUrl('view', ['record' => $record->client]) }}" wire:navigate class="pd-link">{{ $record->client->name }}</a></dd></div>
-                        @endif
-                        <div><dt>Tenggat</dt><dd>
-                            @if ($record->due_date)
-                                {{ $record->due_date->translatedFormat('d M Y') }}
-                                @if ($dueText)<span class="pd-due pd-due-{{ $dueTone }}">{{ $dueText }}</span>@endif
-                            @else
-                                <span class="pd-k">Belum ditentukan</span>
-                            @endif
-                        </dd></div>
-                        @if ($record->priority)
-                            <div><dt>Prioritas</dt><dd>
-                                @if ($record->priority === 'urgent')
-                                    <span class="pd-pill pd-t-bad">Mendesak</span>
-                                @else
-                                    {{ ucfirst($record->priority) }}
-                                @endif
-                            </dd></div>
-                        @endif
-                        @if ($record->type)
-                            <div><dt>Tipe</dt><dd>{{ ucwords(str_replace('_', ' ', $record->type)) }}</dd></div>
-                        @endif
-                        <div><dt>Departemen</dt><dd>{{ $record->department?->name ?? 'Belum ditentukan' }}</dd></div>
-                        <div><dt>SOP</dt><dd>{{ $record->sop?->name ?? 'Tanpa SOP' }}</dd></div>
-                        @if ($record->parentProject)
-                            <div><dt>Lanjutan dari</dt><dd><a href="{{ \App\Filament\Resources\ProjectResource::getUrl('view', ['record' => $record->parentProject]) }}" wire:navigate class="pd-link">{{ $record->parentProject->name }}</a></dd></div>
-                        @endif
-                        <div><dt>Dibuat</dt><dd>{{ $record->created_at?->translatedFormat('d M Y') }}</dd></div>
-                        <div><dt>Diperbarui</dt><dd>{{ $record->updated_at?->translatedFormat('d M Y') }}</dd></div>
-                    </dl>
-                </section>
-
-                {{-- Team, read-only; managing it happens on the Tim tab --}}
-                <section class="pd-panel">
-                    <header class="pd-sec-hd">
-                        <h2 class="pd-h">Tim <span class="pd-count">{{ $members->count() }}</span></h2>
-                        <button type="button" class="pd-btn" x-on:click="tab = 'tim'">Kelola</button>
-                    </header>
-                    <ul class="pd-people">
-                        <li>
-                            @if ($record->pic)
-                                <span class="pd-av pd-av-lg">@include('livewire.projects.partials.avatar', ['user' => $record->pic])</span>
-                                <span class="pd-item"><span class="pd-item-name">{{ $record->pic->name }}</span><span class="pd-item-desc">Penanggung jawab (PIC)</span></span>
-                            @else
-                                <span class="pd-av pd-av-lg pd-av-more">?</span>
-                                <span class="pd-item"><span class="pd-item-name">PIC belum ditentukan</span><span class="pd-item-desc">Atur di tab Tim</span></span>
-                            @endif
-                        </li>
-                        @foreach ($members->reject(fn ($u) => $u->id === $record->pic_id)->take(5) as $member)
-                            <li>
-                                <span class="pd-av pd-av-lg">@include('livewire.projects.partials.avatar', ['user' => $member])</span>
-                                <span class="pd-item"><span class="pd-item-name">{{ $member->name }}</span><span class="pd-item-desc">Anggota tim</span></span>
-                            </li>
-                        @endforeach
-                    </ul>
-                    @php $hiddenMembers = $members->reject(fn ($u) => $u->id === $record->pic_id)->count() - 5; @endphp
-                    @if ($hiddenMembers > 0)
-                        <p class="pd-sec-ft">+{{ $hiddenMembers }} anggota lainnya</p>
-                    @endif
-                </section>
-
-                {{-- Result files, once there are any --}}
-                @if (! empty($deliverables))
-                    <section class="pd-panel">
-                        <header class="pd-sec-hd">
-                            <h2 class="pd-h">Berkas hasil <span class="pd-count">{{ count($deliverables) }}</span></h2>
-                            <button type="button" class="pd-btn" x-on:click="tab = 'hasil'">Semua</button>
-                        </header>
-                        <ul class="pd-people">
-                            @foreach (array_slice($deliverables, 0, 3) as $file)
-                                <li>
-                                    <span class="pd-file-ic"><x-heroicon-m-document class="pd-ic" /></span>
-                                    <span class="pd-item"><span class="pd-item-name" title="{{ $file['name'] }}">{{ $file['name'] }}</span>
-                                        <span class="pd-item-desc">@if ($file['size']){{ number_format($file['size'] / 1024, 0) }} KB @endif</span></span>
-                                    @if ($file['url'])
-                                        <a href="{{ $file['url'] }}" target="_blank" rel="noopener" class="pd-iconbtn is-visible" aria-label="Unduh {{ $file['name'] }}" title="Unduh">
-                                            <x-heroicon-m-arrow-down-tray class="pd-ic" />
-                                        </a>
-                                    @endif
-                                </li>
-                            @endforeach
-                        </ul>
-                    </section>
-                @endif
-            </aside>
-        </div>
+        @include('filament.pages.projects.partials.summary')
 
         <div x-show="tab === 'kertas-kerja'" x-cloak role="tabpanel" id="pd-panel-kertas-kerja" aria-labelledby="pd-tab-kertas-kerja" tabindex="0">
-            <livewire:projects.components.project-working-paper :project="$record" :sheet="in_array(request()->query('lembar'), array_keys(\App\Models\WorkingPaper::SHEETS), true) ? request()->query('lembar') : 'A'" lazy />
+            <livewire:projects.components.project-working-paper :project="$record" :sheet="in_array(request()->query('lembar'), array_keys(\App\Models\WorkingPaper::SHEETS), true) ? request()->query('lembar') : ''" lazy />
         </div>
 
         {{-- ============ PANEL: TIM ============ --}}
-        <div x-show="tab === 'tim'" x-cloak role="tabpanel" id="pd-panel-tim" aria-labelledby="pd-tab-tim" tabindex="0" class="pd-panel">
-            <div class="pd-team-pic">
-                @livewire('projects.components.project-person-in-charge', ['project' => $record])
-            </div>
-            <div>
-                @livewire('projects.components.project-member', ['project' => $record])
-            </div>
+        <div x-show="tab === 'tim'" x-cloak role="tabpanel" id="pd-panel-tim" aria-labelledby="pd-tab-tim" tabindex="0">
+            @livewire('projects.components.project-member', ['project' => $record])
         </div>
 
         {{-- ============ PANEL: DOKUMEN LEGAL KLIEN ============ --}}
         <div x-show="tab === 'legal'" x-cloak role="tabpanel" id="pd-panel-legal" aria-labelledby="pd-tab-legal" tabindex="0"
-             class="pd-panel [&>div>div]:!rounded-none [&>div>div]:!shadow-none [&>div>div]:!bg-transparent">
-            @livewire('projects.components.project-client-legal', ['project' => $record])
+             x-init="$watch('tab', key => { if (key === 'legal') $dispatch('project-legal-opened') })">
+            <livewire:projects.components.project-client-legal :project="$record" lazy />
         </div>
 
         {{-- ============ PANEL: PROYEK LANJUTAN ============ --}}
@@ -1090,7 +870,7 @@
             --pd-on-accent: #ffffff;
             --pd-accent-bg: rgba(var(--primary-500), .08);
             --pd-accent-line: rgba(var(--primary-600), .38);
-            --pd-ok: rgb(var(--success-600));     --pd-ok-bg: rgba(var(--success-500), .11);
+            --pd-ok: #166534;                     --pd-ok-bg: #e2f5e7;
             --pd-info: rgb(var(--info-600));      --pd-info-bg: rgba(var(--info-500), .10);
             --pd-warn: rgb(var(--warning-600));   --pd-warn-bg: rgba(var(--warning-500), .13);
             --pd-bad: rgb(var(--danger-600));     --pd-bad-bg: rgba(var(--danger-500), .10);
@@ -1099,26 +879,26 @@
             color: var(--pd-ink);
         }
         .dark .pd {
-            --pd-page: #09090b;
-            --pd-bg: #18181b;
-            --pd-bg-soft: #1e1e22;
-            --pd-hover: #232328;
-            --pd-line: #27272a;
-            --pd-line-strong: #3f3f46;
-            --pd-ink: #f4f4f5;
-            --pd-muted: #a1a1aa;
-            --pd-subtle: #8b8b94;
-            --pd-accent: rgb(var(--primary-400));
-            --pd-accent-solid: rgb(var(--primary-400));
-            --pd-accent-solid-hover: rgb(var(--primary-300));
-            --pd-on-accent: #04232b;
-            --pd-accent-bg: rgba(var(--primary-400), .10);
-            --pd-accent-line: rgba(var(--primary-400), .40);
-            --pd-ok: rgb(var(--success-400));     --pd-ok-bg: rgba(var(--success-400), .11);
-            --pd-info: rgb(var(--info-400));      --pd-info-bg: rgba(var(--info-400), .11);
+            --pd-page: rgb(var(--gray-950));
+            --pd-bg: var(--tr-surface);
+            --pd-bg-soft: var(--tr-wash);
+            --pd-hover: var(--tr-wash-strong);
+            --pd-line: var(--tr-line);
+            --pd-line-strong: color-mix(in srgb, var(--tr-muted) 35%, transparent);
+            --pd-ink: var(--tr-ink);
+            --pd-muted: var(--tr-ink-2);
+            --pd-subtle: var(--tr-muted);
+            --pd-accent: var(--tr-accent-ink);
+            --pd-accent-solid: rgb(var(--primary-600));
+            --pd-accent-solid-hover: rgb(var(--primary-700));
+            --pd-on-accent: white;
+            --pd-accent-bg: var(--tr-accent-soft);
+            --pd-accent-line: color-mix(in srgb, var(--tr-accent) 40%, transparent);
+            --pd-ok: #86efac;                     --pd-ok-bg: #173626;
+            --pd-info: var(--tr-accent-ink);      --pd-info-bg: var(--tr-accent-soft);
             --pd-warn: rgb(var(--warning-400));   --pd-warn-bg: rgba(var(--warning-400), .12);
-            --pd-bad: rgb(var(--danger-400));     --pd-bad-bg: rgba(var(--danger-400), .12);
-            --pd-none: #a1a1aa;                   --pd-none-bg: rgba(161, 161, 170, .12);
+            --pd-bad: var(--tr-red);               --pd-bad-bg: rgba(var(--danger-400), .12);
+            --pd-none: var(--tr-ink-2);           --pd-none-bg: var(--tr-wash-strong);
             --pd-on-ok: #052e16;
         }
         .pd[x-data] { display: flex; flex-direction: column; gap: 18px; font-size: 14px; }
@@ -1176,6 +956,11 @@
         .pd-dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; background: currentColor; }
         .pd-menu .pd-dot { background: var(--c); }
         .pd-t-ok   { --c: var(--pd-ok);   --cb: var(--pd-ok-bg); }
+        .pd .fi-badge.fi-color-success {
+            color: var(--pd-ok);
+            background-color: var(--pd-ok-bg);
+            --tw-ring-color: color-mix(in srgb, var(--pd-ok) 18%, transparent);
+        }
         .pd-t-info { --c: var(--pd-info); --cb: var(--pd-info-bg); }
         .pd-t-warn { --c: var(--pd-warn); --cb: var(--pd-warn-bg); }
         .pd-t-bad  { --c: var(--pd-bad);  --cb: var(--pd-bad-bg); }
@@ -1239,6 +1024,8 @@
         }
         .pd-tab:hover { color: var(--pd-ink); background: var(--pd-hover); }
         .pd-tab[aria-selected="true"] { background: var(--pd-accent-solid); color: var(--pd-on-accent); font-weight: 650; }
+        .dark .pd-tabs { background: var(--tr-surface); }
+        .dark .pd-tab[aria-selected="true"] { color: var(--tr-accent-ink); }
         .pd-tab-icon { width: 16px; height: 16px; flex: none; stroke-width: 1.7; }
         .pd-tab-count {
             display: inline-grid;
@@ -1429,58 +1216,6 @@
         .pd-empty { padding: 48px 24px; text-align: center; font-size: 13.5px; color: var(--pd-subtle); }
         .pd-empty-ic { width: 32px; height: 32px; margin: 0 auto 10px; color: var(--pd-subtle); }
         .pd-empty-title { margin-bottom: 4px; font-weight: 650; color: var(--pd-ink); }
-        .pd-team-pic { padding: 16px 20px; border-bottom: 1px solid var(--pd-line); }
-
-        /* Ringkasan. Media queries, not container queries: the PIC and member
-           components open fixed-position modals that containment would trap. */
-        .pd-sum { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
-        .pd-sum-main, .pd-sum-side { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
-        @media (max-width: 1199px) { .pd-sum { grid-template-columns: 1fr; } }
-        .pd-sec-hd { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; padding: 10px 14px 10px 20px; border-bottom: 1px solid var(--pd-line); }
-        .pd-sec-hd .pd-h { display: flex; align-items: center; gap: 8px; }
-        .pd-sec-hd .pd-k { font-size: 12.5px; font-variant-numeric: tabular-nums; }
-        .pd-count { font-size: 12px; font-weight: 600; color: var(--pd-subtle); font-variant-numeric: tabular-nums; }
-        .pd-sec-ft { margin: 0; padding: 10px 20px; border-top: 1px solid var(--pd-line); font-size: 12.5px; color: var(--pd-subtle); }
-        .pd .pd-flush { margin: 0; }
-        .pd-brief { max-width: 72ch; color: var(--pd-muted); }
-        .pd-brief > :first-child { margin-top: 0; }
-        .pd-brief > :last-child { margin-bottom: 0; }
-
-        .pd-queue li { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto auto; align-items: center; gap: 12px; padding: 8px 14px 8px 20px; border-top: 1px solid var(--pd-line); }
-        .pd-queue li:first-child { border-top: 0; }
-                .pd-glyph-sq { border-radius: 5px; }
-        @media (max-width: 639px) {
-            .pd-queue li { grid-template-columns: 18px minmax(0, 1fr) auto; row-gap: 4px; padding-left: 16px; }
-            .pd-queue li > .pd-pill { grid-column: 2; grid-row: 2; justify-self: start; }
-            .pd-queue li > .pd-cta { grid-column: 3; grid-row: 1 / span 2; }
-            .pd-info > div { grid-template-columns: 92px minmax(0, 1fr); padding: 5px 16px; }
-            .pd-sec-hd { padding-left: 16px; }
-        }
-
-        .pd-stepper li + li { border-top: 1px solid var(--pd-line); }
-        .pd-step { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; gap: 12px; width: 100%; padding: 11px 20px; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
-        .pd-step:hover { background: var(--pd-hover); }
-        .pd-stepper li:last-child .pd-step { border-radius: 0 0 11px 11px; }
-        .pd-step-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-        .pd-step-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-width: 0; }
-        .pd-step-name { font-size: 13.5px; font-weight: 600; color: var(--pd-ink); }
-        .pd-step-sub { font-size: 12px; color: var(--pd-subtle); padding-left: 30px; }
-        .pd-step-prog { font-size: 12.5px; color: var(--pd-subtle); font-variant-numeric: tabular-nums; }
-        .pd-g-run { box-shadow: inset 0 0 0 2px var(--pd-info); background: radial-gradient(circle, var(--pd-info) 0 3.5px, transparent 4px); }
-
-        .pd-info { margin: 0; padding: 6px 0; }
-        .pd-info > div { display: grid; grid-template-columns: 104px minmax(0, 1fr); align-items: center; gap: 10px; min-height: 36px; padding: 5px 20px; font-size: 13px; }
-        .pd-info dt { color: var(--pd-subtle); }
-        .pd-info dd { margin: 0; min-width: 0; color: var(--pd-ink); overflow-wrap: anywhere; }
-        .pd-info dd .pd-due { display: block; font-size: 12px; }
-
-        .pd-people li { display: flex; align-items: center; gap: 12px; padding: 9px 14px 9px 20px; }
-        .pd-people li + li { border-top: 1px solid var(--pd-line); }
-        .pd-people .pd-item { flex: 1; padding: 0; }
-        .pd-av-lg { width: 30px; height: 30px; font-size: 11px; }
-        .pd-iconbtn.is-visible { opacity: 1; }
-        .pd-iconbtn.is-visible:hover { color: var(--pd-ink); background: var(--pd-hover); }
-
         /* Due-date countdown */
         .pd-due { font-weight: 600; }
         .pd-due-bad { color: var(--pd-bad); }

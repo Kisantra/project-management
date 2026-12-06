@@ -119,13 +119,7 @@ class ProjectStepResource extends Resource
                     ->searchable(),
                 Tables\Columns\TextColumn::make('status')
                     ->badge()
-                    ->color(fn(string $state): string => match ($state) {
-                        'waiting_for_documents' => 'gray',
-                        'pending' => 'gray',
-                        'in_progress' => 'warning',
-                        'completed' => 'success',
-                        'canceled' => 'danger',
-                    })
+                    ->color(fn (string $state) => \App\Support\Ui\Tone::filamentColor(\App\Support\Ui\Tone::forWorkflowKey($state)))
                     ->formatStateUsing(fn(string $state): string => __(Str::title($state))),
                 ProgressBar::make('bar')
                     ->label('Progress')

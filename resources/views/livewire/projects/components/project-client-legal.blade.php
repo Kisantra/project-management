@@ -1,212 +1,162 @@
-<div class="bg-white dark:bg-gray-800 rounded-xl shadow-sm overflow-hidden">
-    <!-- Header -->
-    <div class="px-6 py-5 border-b border-gray-100 dark:border-gray-700">
-        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-            <div class="flex items-center gap-4">
-                <div class="w-12 h-12 bg-blue-50 dark:bg-blue-900/50 rounded-xl flex items-center justify-center">
-                    <x-heroicon-o-document-text class="w-6 h-6 text-blue-600 dark:text-blue-400" />
-                </div>
+<section class="pd-legal" aria-labelledby="pd-legal-title" x-data="{ query: '' }" x-on:project-legal-opened.window="$wire.$refresh()">
+    <header class="pd-legal-head">
+        <div>
+            <h2 id="pd-legal-title">Dokumen legal klien</h2>
+            <p>{{ $project->client->name }}</p>
+        </div>
+        {{ $this->uploadAction }}
+    </header>
+
+    <div class="pd-legal-switch" role="group" aria-label="Tampilan dokumen">
+        <button type="button" wire:click="$set('section', 'requests')" aria-pressed="{{ $section !== 'files' ? 'true' : 'false' }}">
+            <x-heroicon-o-inbox-stack aria-hidden="true" />Perlu dilengkapi <span>{{ $outstanding->count() }}</span>
+        </button>
+        <button type="button" wire:click="$set('section', 'files')" aria-pressed="{{ $section === 'files' ? 'true' : 'false' }}">
+            <x-heroicon-o-folder-open aria-hidden="true" />Berkas klien <span>{{ $fileCount }}</span>
+        </button>
+    </div>
+
+    @if ($section !== 'files')
+        <section class="pd-legal-panel" aria-labelledby="pd-legal-requests">
+            <div class="pd-legal-toolbar">
                 <div>
-                    <h2 class="text-lg font-semibold text-gray-900 dark:text-white">Dokumen Legal</h2>
-                    <p class="text-sm text-gray-500 dark:text-gray-400 mt-0.5">
-                        {{ $documents->count() }} dokumen untuk {{ $client->name }}
-                        <span class="text-gray-400 dark:text-gray-500">• Proyek: {{ $project->name }}</span>
-                    </p>
+                    <h3 id="pd-legal-requests">Menunggu dari klien</h3>
+                    @if ($outstanding->isNotEmpty())
+                        @php
+                            $requestCount = $outstanding->keys()->filter(fn ($key) => str_starts_with($key, 'req:'))->count();
+                        @endphp
+                        <small>{{ $requestCount }} permintaan dokumen · {{ $outstanding->count() - $requestCount }} persyaratan SOP</small>
+                    @endif
                 </div>
-            </div>
-            
-            <!-- Upload Button using Filament Action -->
-            {{ $this->uploadAction }}
-        </div>
-    </div>
-
-    <!-- Filters and Search -->
-    <div class="px-6 py-4 bg-gray-50/50 dark:bg-gray-800/50 border-b border-gray-100 dark:border-gray-700">
-        <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
-            <!-- Search -->
-            <div class="relative">
-                <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                    <x-heroicon-m-magnifying-glass class="w-5 h-5 text-gray-400 dark:text-gray-500" />
-                </div>
-                <input 
-                    type="text" 
-                    wire:model.live.debounce.300ms="search"
-                    placeholder="Cari dokumen..."
-                    class="block w-full pl-10 pr-3 py-2.5 border border-gray-200 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white placeholder-gray-500 dark:placeholder-gray-400 focus:ring-2 focus:ring-blue-500 dark:focus:ring-blue-400 focus:border-blue-500 dark:focus:border-blue-400 transition-colors"
-                />
-            </div>
-
-            <!-- File Type Filter -->
-            <select 
-                wire:model.live="fileTypeFilter" 
-                class="block w-full px-3 py-2.5 border border-gray-200 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 dark:focus:ring-blue-400 focus:border-blue-500 dark:focus:border-blue-400 transition-colors">
-                <option value="">Semua Tipe File</option>
-                <option value="pdf">PDF</option>
-                <option value="image">Gambar</option>
-                <option value="document">Dokumen Word</option>
-                <option value="spreadsheet">Spreadsheet</option>
-            </select>
-
-            <!-- Uploader Filter -->
-            <select 
-                wire:model.live="uploaderFilter" 
-                class="block w-full px-3 py-2.5 border border-gray-200 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 dark:focus:ring-blue-400 focus:border-blue-500 dark:focus:border-blue-400 transition-colors">
-                <option value="">Semua Pengunggah</option>
-                @foreach($uploaders as $uploader)
-                    <option value="{{ $uploader->id }}">{{ $uploader->name }}</option>
-                @endforeach
-            </select>
-
-            <!-- Bulk Actions -->
-            @if(!empty($selectedDocuments))
-            <div class="flex gap-2">
-                {{ $this->downloadZipAction }}
-                <x-filament::button 
-                    wire:click="deselectAllDocuments" 
-                    color="gray"
-                    size="sm">
-                    Batal
-                </x-filament::button>
-            </div>
-            @endif
-        </div>
-    </div>
-
-    <!-- Documents List -->
-    <div class="divide-y divide-gray-100 dark:divide-gray-700">
-        @forelse($documents as $document)
-        <div class="p-6 hover:bg-gray-50/50 dark:hover:bg-gray-700/30 transition-all duration-200">
-            <div class="flex items-start gap-4">
-                <!-- Selection Checkbox -->
-                <div class="flex items-center mt-1">
-                    <input 
-                        type="checkbox" 
-                        wire:click="toggleDocumentSelection({{ $document->id }})"
-                        @checked(in_array($document->id, $selectedDocuments))
-                        class="w-4 h-4 text-blue-600 bg-gray-100 dark:bg-gray-700 border-gray-300 dark:border-gray-600 rounded focus:ring-blue-500 dark:focus:ring-blue-400 focus:ring-2"
-                    />
-                </div>
-
-                <!-- File Icon -->
-                <div class="flex-shrink-0">
-                    @php
-                        $extension = strtolower(pathinfo($document->file_path, PATHINFO_EXTENSION));
-                        $iconClass = match($extension) {
-                            'pdf' => 'w-10 h-10 rounded-lg bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400',
-                            'jpg', 'jpeg', 'png', 'gif' => 'w-10 h-10 rounded-lg bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400',
-                            'doc', 'docx' => 'w-10 h-10 rounded-lg bg-indigo-50 dark:bg-indigo-900/20 text-indigo-600 dark:text-indigo-400',
-                            'xls', 'xlsx' => 'w-10 h-10 rounded-lg bg-green-50 dark:bg-green-900/20 text-green-600 dark:text-green-400',
-                            default => 'w-10 h-10 rounded-lg bg-gray-50 dark:bg-gray-700 text-gray-600 dark:text-gray-400',
-                        };
-                    @endphp
-                    <div class="{{ $iconClass }} flex items-center justify-center">
-                        @if($extension === 'pdf')
-                            <x-heroicon-o-document-text class="w-6 h-6" />
-                        @elseif(in_array($extension, ['jpg', 'jpeg', 'png', 'gif']))
-                            <x-heroicon-o-photo class="w-6 h-6" />
-                        @elseif(in_array($extension, ['doc', 'docx']))
-                            <x-heroicon-o-document class="w-6 h-6" />
-                        @elseif(in_array($extension, ['xls', 'xlsx']))
-                            <x-heroicon-o-table-cells class="w-6 h-6" />
-                        @else
-                            <x-heroicon-o-document class="w-6 h-6" />
-                        @endif
-                    </div>
-                </div>
-
-                <!-- Document Info -->
-                <div class="flex-1 min-w-0">
-                    <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2">
-                        <div class="min-w-0 flex-1">
-                            <h3 class="text-sm font-medium text-gray-900 dark:text-white truncate">
-                                {{ $document->original_filename }}
-                            </h3>
-                            <div class="flex items-center gap-2 mt-1">
-                                <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium {{ $this->getFileTypeColor($document->file_path) === 'red' ? 'bg-red-50 text-red-700 dark:bg-red-900/20 dark:text-red-300' : ($this->getFileTypeColor($document->file_path) === 'blue' ? 'bg-blue-50 text-blue-700 dark:bg-blue-900/20 dark:text-blue-300' : ($this->getFileTypeColor($document->file_path) === 'indigo' ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-900/20 dark:text-indigo-300' : ($this->getFileTypeColor($document->file_path) === 'green' ? 'bg-green-50 text-green-700 dark:bg-green-900/20 dark:text-green-300' : 'bg-gray-50 text-gray-700 dark:bg-gray-800 dark:text-gray-300'))) }}">
-                                    {{ strtoupper($extension) }}
-                                </span>
-                                <span class="text-xs text-gray-500 dark:text-gray-400">
-                                    {{ $this->getFileSize($document->file_path) }}
-                                </span>
-                            </div>
-                            <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                                Diunggah oleh {{ $document->user?->name ?? 'Sistem' }} • {{ $document->created_at->diffForHumans() }}
-                            </p>
-                        </div>
-
-                        <!-- Actions using Filament Actions -->
-                        <div class="flex items-center gap-2 flex-shrink-0">
-                            @if($this->isPreviewable($document->file_path))
-                            <x-filament::icon-button
-                                wire:click="$dispatch('filament-action', { action: 'preview', arguments: { document: {{ $document->id }} } })"
-                                icon="heroicon-o-eye"
-                                color="info"
-                                size="sm"
-                                tooltip="Pratinjau"
-                            />
-                            @endif
-                            
-                            <x-filament::icon-button
-                                wire:click="downloadDocument({{ $document->id }})"
-                                icon="heroicon-o-arrow-down-tray"
-                                color="success"
-                                size="sm"
-                                tooltip="Unduh"
-                            />
-                            
-                            <x-filament::icon-button
-                                wire:click="$dispatch('filament-action', { action: 'delete', arguments: { document: {{ $document->id }} } })"
-                                icon="heroicon-o-trash"
-                                color="danger"
-                                size="sm"
-                                tooltip="Hapus"
-                            />
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-        @empty
-        <div class="p-12 text-center">
-            <div class="w-16 h-16 mx-auto bg-gray-50 dark:bg-gray-700 rounded-xl flex items-center justify-center mb-4">
-                <x-heroicon-o-document-text class="w-8 h-8 text-gray-400 dark:text-gray-500" />
-            </div>
-            <h3 class="text-base font-medium text-gray-900 dark:text-white">Belum ada dokumen</h3>
-            <p class="text-sm text-gray-500 dark:text-gray-400 mt-1">
-                Unggah dokumen legal untuk klien ini menggunakan tombol di atas.
-            </p>
-        </div>
-        @endforelse
-    </div>
-
-    <!-- Pagination -->
-    @if($documents->hasPages())
-    <div class="px-6 py-4 border-t border-gray-100 dark:border-gray-700">
-        {{ $documents->links() }}
-    </div>
-    @endif
-
-    <!-- Bulk Selection Actions -->
-    @if($documents->count() > 0)
-    <div class="px-6 py-3 bg-gray-50 dark:bg-gray-800/50 border-t border-gray-100 dark:border-gray-700">
-        <div class="flex items-center justify-between text-sm">
-            <div class="flex items-center gap-4">
-                <x-filament::button 
-                    wire:click="selectAllDocuments"
-                    color="gray"
-                    size="sm">
-                    Pilih Semua
-                </x-filament::button>
-                @if(!empty($selectedDocuments))
-                <span class="text-gray-600 dark:text-gray-400">
-                    {{ count($selectedDocuments) }} dokumen dipilih
-                </span>
+                @if ($outstanding->isNotEmpty())
+                    <x-filament::input.wrapper prefix-icon="heroicon-o-magnifying-glass" inline-prefix class="pd-legal-search">
+                        <x-filament::input inline-prefix type="search" x-model="query" aria-label="Cari persyaratan atau grup" placeholder="Cari persyaratan atau grup" />
+                    </x-filament::input.wrapper>
                 @endif
             </div>
-        </div>
-    </div>
+            @if ($outstanding->isEmpty())
+                <div class="pd-legal-empty"><x-heroicon-o-check-circle aria-hidden="true" /><p>Tidak ada dokumen yang menunggu dari klien.</p></div>
+            @else
+                <table class="pd-legal-table">
+                    <thead><tr><th scope="col">Dokumen dan sumber</th><th scope="col">Status</th><th scope="col">Tenggat</th><th scope="col"><span class="sr-only">Tindakan</span></th></tr></thead>
+                    <tbody>
+                        @foreach ($outstanding as $target => $item)
+                            @php
+                                [$label, $tone] = match ($item['status']) {
+                                    'partial' => ['Sebagian diterima', 'warn'],
+                                    'rejected' => ['Perlu unggah ulang', 'bad'],
+                                    'expired' => ['Perlu diperbarui', 'bad'],
+                                    default => ['Belum diterima', 'warn'],
+                                };
+                                $due = $item['due'];
+                            @endphp
+                            <tr wire:key="legal-need-{{ $target }}" data-search="{{ mb_strtolower($item['name'].' '.$item['source']) }}"
+                                :hidden="!$el.dataset.search.includes(query.trim().toLowerCase())">
+                                <th scope="row"><strong>{{ $item['name'] }}</strong>
+                                    <small>{{ $item['source'] }} <span aria-hidden="true">·</span> {{ $item['required'] ? 'Wajib' : 'Opsional' }}</small>
+                                    @if (filled($item['description']) || filled($item['note']))
+                                        <details class="pd-legal-details"><summary>Lihat rincian</summary>
+                                            @if (filled($item['description']))<p>{{ $item['description'] }}</p>@endif
+                                            @if (filled($item['note']))<p><b>Catatan tim</b> {{ $item['note'] }}</p>@endif
+                                        </details>
+                                    @endif
+                                </th>
+                                <td><span class="pd-pill pd-t-{{ $tone }}"><span class="pd-dot"></span>{{ $label }}</span></td>
+                                <td class="pd-legal-date">
+                                    @if ($due)
+                                        <time datetime="{{ $due->toDateString() }}">{{ $due->locale('id')->translatedFormat('d M Y') }}</time>
+                                        @if ($due->lt(today()))<small class="pd-legal-overdue">Lewat tenggat</small>@endif
+                                    @else
+                                        <span class="pd-legal-muted">Tanpa tenggat</span>
+                                    @endif
+                                </td>
+                                <td class="pd-legal-action"><button type="button" class="pd-cta pd-cta-neutral"
+                                    aria-label="Unggah berkas untuk {{ $item['name'] }}" wire:click="mountAction('upload', { target: '{{ $target }}' })">
+                                    <x-heroicon-o-arrow-up-tray class="pd-cta-ic" aria-hidden="true" />Unggah
+                                </button></td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+                <div class="pd-legal-no-match" role="status">Tidak ada persyaratan yang cocok. <button type="button" x-on:click="query = ''">Hapus pencarian</button></div>
+            @endif
+        </section>
+    @else
+        <section class="pd-legal-panel" aria-label="Berkas yang diterima">
+            <div class="pd-legal-toolbar">
+                <x-filament::input.wrapper prefix-icon="heroicon-o-magnifying-glass" inline-prefix class="pd-legal-search">
+                    <x-filament::input inline-prefix type="search" wire:model.live.debounce.300ms="search" aria-label="Cari berkas" placeholder="Cari nama berkas" />
+                </x-filament::input.wrapper>
+                <div class="pd-legal-filters">
+                    <x-filament::dropdown placement="bottom-end">
+                        <x-slot name="trigger"><button type="button" class="pd-cta pd-cta-neutral">{{ $this::FILE_TYPES[$fileTypeFilter] ?? 'Semua format' }}<x-heroicon-m-chevron-down class="pd-cta-ic" /></button></x-slot>
+                        <x-filament::dropdown.list x-on:click="close">
+                            @foreach (['' => 'Semua format'] + $this::FILE_TYPES as $key => $format)
+                                <x-filament::dropdown.list.item :icon="$fileTypeFilter === $key ? 'heroicon-m-check' : null" wire:click="$set('fileTypeFilter', '{{ $key }}')">{{ $format }}</x-filament::dropdown.list.item>
+                            @endforeach
+                        </x-filament::dropdown.list>
+                    </x-filament::dropdown>
+                    <x-filament::dropdown placement="bottom-end">
+                        <x-slot name="trigger"><button type="button" class="pd-cta pd-cta-neutral">{{ $uploaders->firstWhere('id', $uploaderFilter)?->name ?? 'Semua pengunggah' }}<x-heroicon-m-chevron-down class="pd-cta-ic" /></button></x-slot>
+                        <x-filament::dropdown.list x-on:click="close">
+                            <x-filament::dropdown.list.item wire:click="$set('uploaderFilter', '')">Semua pengunggah</x-filament::dropdown.list.item>
+                            @foreach ($uploaders as $uploader)
+                                <x-filament::dropdown.list.item :icon="(string) $uploader->id === $uploaderFilter ? 'heroicon-m-check' : null"
+                                    wire:click="$set('uploaderFilter', '{{ $uploader->id }}')">{{ $uploader->name }}</x-filament::dropdown.list.item>
+                            @endforeach
+                        </x-filament::dropdown.list>
+                    </x-filament::dropdown>
+                </div>
+            </div>
+            @if ($documents->isNotEmpty() || $selectedDocuments)
+                <div class="pd-legal-bulk">
+                    @if ($documents->isNotEmpty())<button type="button" wire:click="selectAllDocuments">Pilih halaman ini</button>@endif
+                    @if ($selectedDocuments)
+                        <span>{{ count($selectedDocuments) }} dipilih</span>
+                        <button type="button" wire:click="mountAction('downloadZip')">Unduh ZIP</button>
+                        <button type="button" wire:click="$set('selectedDocuments', [])">Batal</button>
+                    @endif
+                </div>
+            @endif
+            <ul class="pd-legal-files">
+                @forelse ($documents as $file)
+                    @php
+                        $ext = strtolower(pathinfo($file->file_path, PATHINFO_EXTENSION));
+                        $image = in_array($ext, ['png', 'jpg', 'jpeg', 'webp', 'gif'], true);
+                        $status = $file->status !== 'rejected' && $file->expired_at?->lt(today()) ? 'expired' : $file->status;
+                        [$review, $tone] = match ($status) {
+                            'valid' => ['Valid', 'ok'], 'rejected' => ['Ditolak', 'bad'], 'expired' => ['Kedaluwarsa', 'bad'],
+                            'pending_review' => ['Menunggu pemeriksaan', 'info'], default => ['Diterima', 'ok'],
+                        };
+                    @endphp
+                    <li wire:key="legal-file-{{ $file->id }}">
+                        <x-filament::input.checkbox wire:model.live="selectedDocuments" :value="$file->id" :aria-label="'Pilih '.$file->file_name" />
+                        <span class="pd-legal-file-icon"><x-filament::icon :icon="$image ? 'heroicon-o-photo' : 'heroicon-o-document-text'" aria-hidden="true" /></span>
+                        <div class="pd-legal-file-name">
+                            <strong>{{ $file->file_name }}</strong>
+                            <small>{{ $file->requirement?->name ?? $file->sopLegalDocument?->name ?? 'Berkas tambahan' }}</small>
+                            <small>{{ strtoupper($ext) }} · {{ $file->display_size }} · Diunggah oleh {{ $file->user?->name ?? 'Sistem' }} · {{ $file->created_at?->locale('id')->translatedFormat('d M Y') }}</small>
+                        </div>
+                        <span class="pd-pill pd-t-{{ $tone }}"><span class="pd-dot"></span>{{ $review }}</span>
+                        <div class="pd-legal-file-actions">
+                            @if ($ext === 'pdf' || $image)
+                                <button type="button" class="pd-cta pd-cta-quiet" wire:click="mountAction('preview', { document: {{ $file->id }} })">
+                                    <x-heroicon-o-eye class="pd-cta-ic" />Pratinjau
+                                </button>
+                            @endif
+                            <x-filament::icon-button icon="heroicon-o-arrow-down-tray" color="gray" :label="'Unduh '.$file->file_name" wire:click="downloadDocument({{ $file->id }})" />
+                            <x-filament::dropdown placement="bottom-end">
+                                <x-slot name="trigger"><x-filament::icon-button icon="heroicon-m-ellipsis-horizontal" color="gray" :label="'Opsi '.$file->file_name" /></x-slot>
+                                <x-filament::dropdown.list x-on:click="close"><x-filament::dropdown.list.item color="danger" icon="heroicon-o-trash" wire:click="mountAction('delete', { document: {{ $file->id }} })">Hapus berkas</x-filament::dropdown.list.item></x-filament::dropdown.list>
+                            </x-filament::dropdown>
+                        </div>
+                    </li>
+                @empty
+                    <li class="pd-legal-empty"><x-heroicon-o-folder-open /><p>{{ $fileCount ? 'Tidak ada berkas yang cocok dengan filter.' : 'Belum ada berkas klien yang diterima.' }}</p></li>
+                @endforelse
+            </ul>
+            @if ($documents->hasPages())<div class="pd-legal-pagination">{{ $documents->links() }}</div>@endif
+        </section>
     @endif
-
-    <!-- Filament Actions -->
     <x-filament-actions::modals />
-</div>
+</section>

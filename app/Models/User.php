@@ -85,6 +85,11 @@ class User extends Authenticatable implements FilamentUser, HasAvatar
         return $this->morphMany(Comment::class, 'commentable');
     }
 
+    public function authoredComments(): HasMany
+    {
+        return $this->hasMany(Comment::class);
+    }
+
     public function submittedDocuments()
     {
         return $this->hasMany(SubmittedDocument::class);

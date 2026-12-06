@@ -9,10 +9,9 @@ use App\Models\Project;
 use App\Models\SubmittedDocument;
 use App\Models\WorkingPaper;
 use App\Services\Projects\AnalysisNotes;
-use App\Services\Projects\CoretaxPaper;
-use App\Services\Projects\DataRequestPaper;
 use App\Services\Projects\EvidenceIndex;
 use App\Services\Projects\ExplanationPaper;
+use App\Services\Projects\WorkingPaperSetup;
 use Closure;
 use Filament\Forms\Concerns\InteractsWithForms;
 use Filament\Forms\Contracts\HasForms;
@@ -31,10 +30,13 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ProjectWorkingPaper extends Component implements HasForms
 {
-    use CoretaxPaperForms, DataRequestPaperForms, EvidenceIndexForms, InteractsWithForms, WorkingPaperForms;
+    use CashTestPaperForms, CoretaxPaperForms, DataRequestPaperForms, EqualizationPaperForms, EvidenceIndexForms, ExecutiveSummaryPaperForms, FinancialStatementsPaperForms, InteractsWithForms, InventoryPaperForms, PenaltyPaperForms, ReconciliationPaperForms, ResponsePaperForms, RiskPaperForms, WorkingPaperForms, WorkingPaperPicker;
 
     #[Locked]
     public string $sheet = 'A';
+
+    #[Locked]
+    public bool $directSheet = false;
 
     #[Locked]
     public Project $project;
@@ -65,12 +67,28 @@ class ProjectWorkingPaper extends Component implements HasForms
         return ['paperEditor', 'reviewEditor'];
     }
 
-    public function mount(Project $project, string $sheet = 'A'): void
+    public function mount(Project $project, string $sheet = ''): void
     {
-        abort_unless(isset(WorkingPaper::SHEETS[$sheet]), 404);
-        $this->sheet = $sheet;
         $this->project = $project;
+        $this->switchSheet($sheet);
+    }
+
+    public function switchSheet(string $code = ''): void
+    {
         $this->authorizeView();
+        abort_unless($code === '' || isset(WorkingPaper::SHEETS[$code]), 404);
+        $next = $code !== '' ? $code : ($this->projectSheets($this->project)->where('is_listed', true)->keys()->first() ?? 'A');
+        $this->activateSheet($next, $code !== '');
+    }
+
+    private function activateSheet(string $code, bool $direct): void
+    {
+        if ($this->initialSheets !== null) {
+            $this->closeSheetPicker();
+        }
+        $this->sheet = $code;
+        $this->directSheet = $direct;
+        $this->reset('ctTab', 'filterIssue', 'notice');
         $this->resetSelection();
     }
 
@@ -87,7 +105,7 @@ class ProjectWorkingPaper extends Component implements HasForms
 
     private function resetSelection(): void
     {
-        $paper = $this->paperQuery()->first();
+        $paper = $this->paperQuery()->first(['id', 'lock_version']);
         $this->version = $paper?->lock_version ?? 0;
         $this->issueId = $this->sheet === 'A' ? $paper?->explanations()->value('case_issue_id') : null;
         $this->revisionId = null;
@@ -112,6 +130,14 @@ class ProjectWorkingPaper extends Component implements HasForms
         $this->editingEvidenceId = null;
         $this->ctEditId = null;
         $this->requestEditId = null;
+        $this->equalizationMonth = null;
+        $this->positionId = null;
+        $this->financialRowId = null;
+        $this->inventoryRowId = null;
+        $this->cashRowId = null;
+        $this->riskItemId = null;
+        $this->penaltyScenarioId = null;
+        $this->responseId = null;
         $this->reviewNote = '';
         $this->resetValidation();
     }
@@ -147,22 +173,61 @@ class ProjectWorkingPaper extends Component implements HasForms
 
             return;
         }
+        if ($this->sheet === 'E') {
+            $this->editEqualization('year');
+
+            return;
+        }
+        if ($this->sheet === 'K') {
+            $this->editReconciliation('year');
+
+            return;
+        }
+        if ($this->sheet === 'L') {
+            $this->editFinancial('setup');
+
+            return;
+        }
+        if ($this->sheet === 'R') {
+            $this->editSummary();
+
+            return;
+        }
+        if ($this->sheet === 'T') {
+            $this->editResponseOpening();
+
+            return;
+        }
+        if ($this->sheet === 'S') {
+            $this->preparePenalty();
+
+            return;
+        }
+        if ($this->sheet === 'X') {
+            $this->prepareRisk();
+
+            return;
+        }
+        if ($this->sheet === 'U') {
+            $this->editCashTest('year');
+
+            return;
+        }
+        if ($this->sheet === 'P') {
+            $this->prepareInventory();
+
+            return;
+        }
         $this->createSheet();
     }
 
-    private function createSheet(?int $taxYear = null): void
+    private function createSheet(?int $taxYear = null, ?array $content = null): void
     {
-        DB::transaction(function () use ($taxYear) {
+        DB::transaction(function () use ($taxYear, $content) {
             $project = Project::lockForUpdate()->findOrFail($this->project->id);
             $this->authorizeWrite($project);
-            $definition = WorkingPaper::SHEETS[$this->sheet];
             $year = $taxYear ?? $project->workingPapers()->where('index_code', 'A-1')->value('tax_year') ?? now()->year;
-            $paper = $this->paperQuery()->firstOrCreate(['index_code' => $definition['index']], [
-                'type' => $definition['type'], 'title' => $definition['title'], 'tax_year' => $year, 'prepared_by' => auth()->id(),
-            ]);
-            if ($this->sheet === 'D' && $paper->wasRecentlyCreated) {
-                DataRequestPaper::group($paper, auth()->id());
-            }
+            WorkingPaperSetup::initialize($project, $this->sheet, $year, auth()->id(), $content);
         });
         $this->resetSelection();
         if ($this->sheet === 'A') {
@@ -302,6 +367,14 @@ class ProjectWorkingPaper extends Component implements HasForms
                 }
                 $issue->evidence()->sync(array_unique($ids));
                 $this->touchOtherDraft('B');
+                if ($issue->wasRecentlyCreated || $issue->wasChanged(['disputed_amount', 'title', 'amount_type'])) {
+                    $this->touchOtherDraft('T-1');
+                }
+                if ($issue->wasChanged('title')) {
+                    $this->project->workingPapers()->where('type', 'risk')->where('tax_year', $paper->tax_year)
+                        ->whereIn('status', ['draft', 'returned'])->whereHas('riskItems', fn ($q) => $q->where('case_issue_id', $issue->id))
+                        ->increment('lock_version');
+                }
                 $this->issueId = $issue->id;
             }, 'Poin kasus disimpan.');
         } catch (\Throwable $exception) {
@@ -406,7 +479,7 @@ class ProjectWorkingPaper extends Component implements HasForms
 
     public function download(int $id): StreamedResponse
     {
-        abort_if($this->sheet === 'D', 404);
+        abort_if(in_array($this->sheet, ['D', 'E', 'K', 'L', 'P', 'R', 'S', 'T', 'U', 'X'], true), 404);
         $this->authorizeView();
         $paper = $this->paperQuery()->first();
         abort_if(! $paper && $this->sheet !== 'B', 404);
@@ -422,19 +495,32 @@ class ProjectWorkingPaper extends Component implements HasForms
     public function render(): View
     {
         $this->authorizeView();
-        $paper = $this->paperQuery()->with('preparer:id,name')->first();
+        $records = $this->projectSheets($this->project);
+        $listedSheets = $records->where('is_listed', true)->keys()->all();
+        $showSheet = $records->has($this->sheet) && ($this->directSheet || in_array($this->sheet, $listedSheets, true));
+        // A-1 can register evidence before B is created. Keep those documents accessible from a direct link.
+        if (! $showSheet && $this->directSheet && $this->sheet === 'B') {
+            $showSheet = CaseEvidence::where('project_id', $this->project->id)->exists();
+        }
+        $paper = $showSheet ? $this->paperQuery()->with('preparer:id,name')->first() : null;
         $revision = $paper?->visibleRevision($this->revisionId);
-        $data = $revision?->snapshot ?? match ($this->sheet) {
-            'B' => EvidenceIndex::contents($this->project),
-            'C' => $paper ? CoretaxPaper::contents($paper) : [],
-            'D' => $paper ? DataRequestPaper::contents($paper) : [],
-            default => $paper ? ExplanationPaper::contents($paper) : [],
-        };
+        $data = $revision?->snapshot ?? $paper?->liveContents()
+            ?? ($showSheet && $this->sheet === 'B' ? EvidenceIndex::contents($this->project) : []);
         $points = collect($data['points'] ?? []);
         $canWrite = ! $this->revisionId && $this->project->status !== 'completed' && $this->project->client?->status !== 'Inactive'
             && ExplanationPaper::canWrite($this->project, auth()->user());
 
         return view('livewire.projects.components.project-working-paper', [
+            'listedSheets' => $listedSheets, 'existingSheets' => $records->keys()->all(), 'showSheet' => $showSheet,
+            'risk' => $this->sheet === 'X' ? $data : [],
+            'cash' => $this->sheet === 'U' ? $data : [],
+            'response' => $this->sheet === 'T' ? $data : [],
+            'penalty' => $this->sheet === 'S' ? $data : [],
+            'summary' => $this->sheet === 'R' ? $data : [],
+            'inventory' => $this->sheet === 'P' ? $data : [],
+            'financial' => $this->sheet === 'L' ? $data : [],
+            'reconciliation' => $this->sheet === 'K' ? $data : [],
+            'equalization' => $this->sheet === 'E' ? $data : [],
             'requests' => $this->sheet === 'D' ? $data : [],
             'coretax' => $this->sheet === 'C' ? $data : [],
             'paper' => $paper, 'header' => $data['header'] ?? [], 'points' => $points,

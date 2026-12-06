@@ -26,16 +26,10 @@
                 </li>
             @endforeach
         </ol>
-        @if (count($data['rows']) < 6)
-            {{-- Fewer clients than places: say why instead of leaving the card blank. --}}
-            <div class="flex min-h-[3.5rem] flex-1 items-center justify-center rounded-[11px] border border-dashed border-gray-200 px-4 text-center text-xs font-semibold text-gray-500 dark:border-white/10 dark:text-gray-400">
-                Baru {{ count($data['rows']) }} klien yang punya faktur keluaran di {{ $data['year'] }}.
-            </div>
-        @endif
     @endif
 
     <x-slot name="footer">
-        <span>Nama di bawah klien = yang paling banyak menginput fakturnya.</span>
-        <a href="{{ route('filament.admin.resources.clients.index') }}" class="kis-card__link">Clients →</a>
+        <span>Diurutkan menurut peredaran bruto</span>
+        <a href="{{ route('filament.admin.resources.clients.index') }}" class="kis-card__link">Lihat klien →</a>
     </x-slot>
 </x-kis.card>

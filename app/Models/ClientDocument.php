@@ -476,6 +476,9 @@ class ClientDocument extends Model
         static::updated(function ($clientDocument) {
             if ($clientDocument->wasChanged('status') && $clientDocument->requirement_id) {
                 $requirement = $clientDocument->requirement;
+                if (! $requirement || $requirement->isWaived()) {
+                    return;
+                }
                 
                 // If document is approved, mark requirement as fulfilled
                 if ($clientDocument->status === 'valid') {
@@ -496,7 +499,7 @@ class ClientDocument extends Model
                 $requirement = $clientDocument->requirement;
                 
                 // If this was the only valid document, mark requirement as pending
-                if (!$requirement->hasValidDocument()) {
+                if ($requirement && ! $requirement->isWaived() && ! $requirement->hasValidDocument()) {
                     $requirement->markAsPending();
                 }
             }

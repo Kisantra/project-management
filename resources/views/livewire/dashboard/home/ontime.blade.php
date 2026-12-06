@@ -17,6 +17,15 @@
             :min="0" :max="100" unit="%" :target="$data['target']" :marks="$marks"
             label="Persentase lapor tepat waktu per masa" min-height="10rem"
         />
+        <details class="desk-table-detail">
+            <summary>Angka per masa <x-heroicon-m-chevron-down /></summary>
+            <table><caption class="sr-only">Persentase lapor tepat waktu per masa</caption>
+                <thead><tr><th>Masa</th><th>Tepat waktu</th></tr></thead>
+                <tbody>@foreach ($data['points'] as $point)
+                    <tr><th scope="row">{{ $point['title'] }}</th><td>{{ $point['value'] === null ? 'Belum ada data' : $point['value'].'%' }}</td></tr>
+                @endforeach</tbody>
+            </table>
+        </details>
     @endif
 
     <x-slot name="footer">

@@ -197,7 +197,6 @@ class ProjekTab extends Component implements HasForms
                 'type' => $data['type'],
                 'due_date' => $data['due_date'],
                 'status' => $data['status'],
-                'sop_id' => $data['sop_id'] ?? null,
                 'pic_id' => $data['pic_id'] ?? null,
             ];
 

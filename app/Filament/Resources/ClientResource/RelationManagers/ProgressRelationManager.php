@@ -125,21 +125,14 @@ class ProgressRelationManager extends RelationManager
     public function table(Table $table): Table
     {
         return $table
+            ->modifyQueryUsing(fn ($query) => $query->with('statusRecord'))
             ->recordTitleAttribute('status')
             ->columns([
                 TextColumn::make('name')
                     ->label('Project Name'),
                 TextColumn::make('status')
                     ->badge()
-                    ->color(function ($record): string {
-                        return match ($record->statusRecord?->category) {
-                            'not_started' => 'gray',
-                            'active'      => 'warning',
-                            'done'        => 'success',
-                            'closed'      => 'danger',
-                            default       => 'gray',
-                        };
-                    })
+                    ->color(fn ($record) => \App\Support\Ui\Tone::filamentColor($record->status_tone))
                     ->formatStateUsing(function ($state, $record) {
                         return $record->statusRecord?->label ?? __(Str::title((string) $state));
                     }),

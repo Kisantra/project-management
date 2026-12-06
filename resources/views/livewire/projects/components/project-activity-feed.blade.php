@@ -4,7 +4,7 @@
      dihapus, blue = file baru, gray = dibuat/diubah. Titles stay ink. --}}
 @php
     $node = [
-        'success' => 'bg-success-100 text-success-700 dark:bg-success-400/15 dark:text-success-300',
+        'success' => 'bg-[var(--pd-ok-bg)] text-[color:var(--pd-ok)]',
         'warning' => 'bg-warning-100 text-warning-700 dark:bg-warning-400/15 dark:text-warning-300',
         'danger'  => 'bg-danger-100 text-danger-700 dark:bg-danger-400/15 dark:text-danger-300',
         'info'    => 'bg-info-100 text-info-700 dark:bg-info-400/15 dark:text-info-300',
@@ -78,7 +78,7 @@
                             @php $isBurst = count($entry['items']) > 1; @endphp
                             <li class="relative pl-7 pb-4 last:pb-0" wire:key="act-{{ $entry['id'] }}" x-data="{ open: false }">
                                 {{-- Node --}}
-                                <span class="absolute -left-[13px] top-0 flex h-[26px] w-[26px] items-center justify-center rounded-full ring-4 ring-white dark:ring-gray-900 {{ $node[$entry['tone']] ?? $node['gray'] }}">
+                                <span @if($entry['kind'] === 'proyek.status') data-kis-tone="{{ $entry['tone'] }}" @endif class="absolute -left-[13px] top-0 flex h-[26px] w-[26px] items-center justify-center rounded-full ring-4 ring-white dark:ring-gray-900 {{ $entry['kind'] === 'proyek.status' ? 'kis-tone-surface' : ($node[$entry['tone']] ?? $node['gray']) }}">
                                     @svg($iconName[$entry['icon']] ?? 'heroicon-m-pencil', 'h-3.5 w-3.5')
                                 </span>
 

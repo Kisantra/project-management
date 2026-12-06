@@ -124,13 +124,7 @@
                     {{-- Project Header --}}
                     <div class="flex flex-col sm:flex-row items-start gap-3 sm:gap-4">
                         <div class="flex items-start gap-2 sm:gap-3 w-full">
-                            <div @class([ 'flex-shrink-0 w-8 h-8 sm:w-10 sm:h-10 rounded-lg flex items-center justify-center'
-                                , 'bg-blue-50 text-blue-600'=> $project->status === 'draft',
-                                'bg-amber-50 text-amber-600' => $project->status === 'in_progress',
-                                'bg-purple-50 text-purple-600' => $project->status === 'completed',
-                                'bg-yellow-50 text-yellow-600' => $project->status === 'on_hold',
-                                'bg-red-50 text-red-600' => $project->status === 'canceled',
-                                ])>
+                            <div data-kis-tone="{{ $project->status_tone }}" class="kis-tone-surface flex-shrink-0 w-8 h-8 sm:w-10 sm:h-10 rounded-lg flex items-center justify-center">
                                 <x-heroicon-o-folder class="w-4 h-4 sm:w-6 sm:h-6" />
                             </div>
                             <div class="flex-1 min-w-0">
@@ -139,21 +133,7 @@
                                         class="text-sm sm:text-base font-medium text-gray-900 group-hover:text-primary-600 transition-colors duration-200 truncate">
                                         {{ $project->name }}
                                     </h4>
-                                    <span
-                                        @class([ 'px-2 sm:px-2.5 py-0.5 sm:py-1 text-xs font-medium rounded-full whitespace-nowrap self-start sm:self-center'
-                                        , 'bg-blue-50 text-blue-700 group-hover:bg-blue-100'=> $project->status ===
-                                        'draft',
-                                        'bg-amber-50 text-amber-700 group-hover:bg-amber-100' => $project->status ===
-                                        'in_progress',
-                                        'bg-purple-50 text-purple-700 group-hover:bg-purple-100' => $project->status ===
-                                        'completed',
-                                        'bg-yellow-50 text-yellow-700 group-hover:bg-yellow-100' => $project->status ===
-                                        'on_hold',
-                                        'bg-red-50 text-red-700 group-hover:bg-red-100' => $project->status ===
-                                        'canceled',
-                                        ])>
-                                        {{ str_replace('_', ' ', ucfirst($project->status)) }}
-                                    </span>
+                                    <x-kis.badge :tone="$project->status_tone" dot>{{ $project->status_label }}</x-kis.badge>
                                 </div>
                                 <p class="text-xs sm:text-sm text-gray-500 flex items-center gap-1.5 mt-1">
                                     <x-heroicon-m-building-office class="w-3 h-3 sm:w-4 sm:h-4" />
@@ -238,13 +218,7 @@
                 <div class="p-3 sm:p-4">
                     <div class="flex flex-col sm:flex-row items-start gap-3 sm:gap-4">
                         <div class="flex items-start gap-2 sm:gap-3 w-full">
-                            <div @class([ 'flex-shrink-0 w-8 h-8 sm:w-10 sm:h-10 rounded-lg flex items-center justify-center'
-                                , 'bg-blue-50 text-blue-600'=> $project->status === 'draft',
-                                'bg-amber-50 text-amber-600' => $project->status === 'in_progress',
-                                'bg-purple-50 text-purple-600' => $project->status === 'completed',
-                                'bg-yellow-50 text-yellow-600' => $project->status === 'on_hold',
-                                'bg-red-50 text-red-600' => $project->status === 'canceled',
-                                ])>
+                            <div data-kis-tone="{{ $project->status_tone }}" class="kis-tone-surface flex-shrink-0 w-8 h-8 sm:w-10 sm:h-10 rounded-lg flex items-center justify-center">
                                 <x-heroicon-o-folder class="w-4 h-4 sm:w-6 sm:h-6" />
                             </div>
                             <div class="flex-1 min-w-0">

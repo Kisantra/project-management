@@ -246,7 +246,7 @@ class ProsesClientIntakePageTest extends ClientIntakeTestCase
     public function test_sop_steps_are_created_through_the_shared_project_form(): void
     {
         $this->fakeCm();
-        $sop = Sop::forceCreate(['name' => 'SOP PPh Badan Uji']);
+        $sop = Sop::forceCreate(['name' => 'SOP PPh Badan Uji', 'working_paper_codes' => ['A', 'E']]);
         $step = $sop->steps()->forceCreate(['name' => 'Kumpulkan dokumen', 'order' => 1]);
         $step->tasks()->forceCreate(['title' => 'Minta laporan keuangan']);
         $step->requiredDocuments()->forceCreate(['name' => 'Laporan keuangan 2026']);
@@ -255,7 +255,7 @@ class ProsesClientIntakePageTest extends ClientIntakeTestCase
 
         $this->page($intake)
             ->fillForm($this->requiredFields())
-            ->fillForm(['project.sop_id' => $sop->id])
+            ->fillForm(['project.sop_id' => $sop->id])->set('data.project.working_paper_year', 2024)
             // Saran jenis dari layanan (PPh Badan -> yearly) tidak boleh hilang saat SOP dipilih.
             ->assertFormSet(['project.type' => 'yearly'])
             ->set('data.documents', [])
@@ -267,6 +267,7 @@ class ProsesClientIntakePageTest extends ClientIntakeTestCase
 
         $this->assertSame($sop->id, $project->sop_id);
         $this->assertSame('yearly', $project->type);
+        $this->assertEquals(['A-1' => 2024, 'E-1' => 2024], $project->workingPapers()->pluck('tax_year', 'index_code')->all());
         $this->assertSame('Kumpulkan dokumen', $projectStep?->name);
         $this->assertSame(['Minta laporan keuangan'], $projectStep->tasks()->pluck('title')->all());
         $this->assertSame(['Laporan keuangan 2026'], $projectStep->requiredDocuments()->pluck('name')->all());

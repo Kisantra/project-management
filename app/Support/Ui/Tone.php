@@ -4,12 +4,7 @@ namespace App\Support\Ui;
 
 use App\Models\ProjectStatus;
 
-/**
- * The three status voices from DESIGN.md (The Three Voices Rule): blue for
- * normal progress, red for a problem, neutral for everything else, plus an
- * outline-blue for "waiting" states. Every badge in the panel should get its
- * tone from here so the mapping lives in one place.
- */
+/** Shared badge tones. Project statuses also distinguish completion and pending action. */
 final class Tone
 {
     public const BLUE = 'blue';
@@ -17,19 +12,19 @@ final class Tone
     public const RED = 'red';
     public const OUTLINE = 'outline';
 
-    public const ALL = [self::BLUE, self::NEUTRAL, self::RED, self::OUTLINE];
+    public const GREEN = 'green';
+    public const AMBER = 'amber';
 
-    /** Chart colours for project statuses outside the blue workflow ramp (see projectStatusChart). */
-    public const CHART_NOT_STARTED = 'var(--kis-ramp-n1)';
-
-    public const CHART_CLOSED = 'var(--kis-ramp-n2)';
+    public const ALL = [self::BLUE, self::NEUTRAL, self::RED, self::OUTLINE, self::GREEN, self::AMBER];
 
     /** Choices shown where admins pick a tone (project statuses). */
     public const LABELS = [
-        self::BLUE => ['label' => 'Biru', 'hint' => 'Berjalan atau selesai'],
+        self::BLUE => ['label' => 'Biru', 'hint' => 'Sedang dikerjakan'],
+        self::GREEN => ['label' => 'Hijau', 'hint' => 'Selesai'],
+        self::AMBER => ['label' => 'Kuning amber', 'hint' => 'Perlu ditinjau atau menunggu'],
         self::OUTLINE => ['label' => 'Garis biru', 'hint' => 'Menunggu pihak lain'],
-        self::NEUTRAL => ['label' => 'Netral', 'hint' => 'Belum mulai atau ditutup'],
-        self::RED => ['label' => 'Merah', 'hint' => 'Bermasalah atau terlambat'],
+        self::NEUTRAL => ['label' => 'Netral', 'hint' => 'Belum dimulai'],
+        self::RED => ['label' => 'Merah', 'hint' => 'Dibatalkan atau bermasalah'],
     ];
 
     /**
@@ -38,6 +33,8 @@ final class Tone
      * Matches the primary, gray and danger ramps in AdminPanelProvider::palette().
      */
     private const SWATCHES = [
+        self::GREEN => ['color' => '#166534', 'bg' => '#eaf7ee'],
+        self::AMBER => ['color' => '#854d0e', 'bg' => '#fff5dc'],
         self::BLUE => ['color' => '#10657f', 'bg' => '#dff4fe'],
         self::OUTLINE => ['color' => '#10657f', 'bg' => 'transparent'],
         self::NEUTRAL => ['color' => '#485156', 'bg' => '#ebf2f4'],
@@ -59,59 +56,52 @@ final class Tone
      * Project statuses carry a tone picked in the status manager. Rows saved
      * before that column existed fall back to category and shape.
      */
-    public static function forProjectStatus(ProjectStatus|string|null $status): string
+    public static function forProjectStatus(ProjectStatus|string|null $status, ?string $fallbackKey = null): string
     {
-        if (! $status instanceof ProjectStatus) {
-            $status = filled($status) ? ProjectStatus::query()->where('key', $status)->first() : null;
+        if (is_string($status)) {
+            $fallbackKey = $status;
+            $status = ProjectStatus::where('key', $status)->first();
         }
 
-        if ($status === null) {
-            return self::NEUTRAL;
-        }
-
-        if (in_array($status->tone, self::ALL, true)) {
-            return $status->tone;
-        }
-
-        return self::defaultForProjectStatus($status->category, $status->shape);
+        return in_array($status?->tone, self::ALL, true)
+            ? $status->tone
+            : self::defaultForProjectStatus($status?->category, $status?->shape, $status?->key ?? $fallbackKey);
     }
 
-    /** Suggested tone for a category and shape (new statuses, old rows). */
-    public static function defaultForProjectStatus(?string $category, ?string $shape): string
+    public static function defaultForProjectStatus(?string $category, ?string $shape, ?string $key = null): string
     {
+        // The unpaid state needs follow-up even though the project work is complete.
+        if (in_array($key, ['completed_not_paid', 'completed (Not Payed Yet)'], true)) {
+            return self::AMBER;
+        }
+
         return match ($category) {
-            ProjectStatus::CATEGORY_ACTIVE => in_array($shape, ['clock', 'dashed'], true) ? self::OUTLINE : self::BLUE,
-            ProjectStatus::CATEGORY_DONE => self::BLUE,
+            ProjectStatus::CATEGORY_ACTIVE => $shape === 'clock' || in_array($key, ['review', 'on_hold'], true) ? self::AMBER : self::BLUE,
+            ProjectStatus::CATEGORY_DONE => self::GREEN,
+            ProjectStatus::CATEGORY_CLOSED => self::RED,
+            ProjectStatus::CATEGORY_NOT_STARTED => self::NEUTRAL,
+            default => self::forWorkflowKey($key),
+        };
+    }
+
+    /** Project step states and legacy projects without a status definition. */
+    public static function forWorkflowKey(?string $key): string
+    {
+        return match ($key) {
+            'completed' => self::GREEN,
+            'review', 'on_hold', 'waiting_for_documents', 'completed_not_paid', 'completed (Not Payed Yet)' => self::AMBER,
+            'analysis', 'in_progress' => self::BLUE,
+            'canceled', 'cancelled', 'blocked' => self::RED,
             default => self::NEUTRAL,
         };
     }
 
-    /**
-     * Chart colour per project status. Statuses are a workflow, so they read as
-     * an ordinal ramp (one hue, light to dark) rather than separate hues: the
-     * ones underway or done step through the blue ramp in workflow order, not
-     * started and closed stay gray. Values are CSS custom properties defined in
-     * theme.css, which flips the ramp for dark mode. More than six statuses
-     * underway or done share steps.
-     *
-     * @param  iterable<ProjectStatus>  $statuses  in ProjectStatus::ordered() order
-     * @return array<string, string>  status key => 'var(--kis-ramp-…)'
-     */
+    /** @param iterable<ProjectStatus> $statuses */
     public static function projectStatusChart(iterable $statuses): array
     {
-        $statuses = collect($statuses);
-        $workflow = $statuses
-            ->filter(fn (ProjectStatus $status) => in_array($status->category, [ProjectStatus::CATEGORY_ACTIVE, ProjectStatus::CATEGORY_DONE], true))
-            ->values();
-        $last = $workflow->count() - 1;
-
-        $colors = $statuses->mapWithKeys(fn (ProjectStatus $status) => [
-            $status->key => $status->category === ProjectStatus::CATEGORY_CLOSED ? self::CHART_CLOSED : self::CHART_NOT_STARTED,
-        ])->all();
-
-        foreach ($workflow as $index => $status) {
-            $step = $last <= 0 ? 4 : 1 + (int) round($index * 5 / $last);
-            $colors[$status->key] = "var(--kis-ramp-b{$step})";
+        $colors = [];
+        foreach ($statuses as $status) {
+            $colors[$status->key] = 'var(--kis-status-'.self::forProjectStatus($status).')';
         }
 
         return $colors;
@@ -143,10 +133,12 @@ final class Tone
     }
 
     /** Bridge for native Filament badges (TextColumn::badge()->color(...)). */
-    public static function filamentColor(string $tone): string
+    public static function filamentColor(string $tone): string|array
     {
         return match ($tone) {
             self::BLUE, self::OUTLINE => 'primary',
+            self::GREEN => \Filament\Support\Colors\Color::Green,
+            self::AMBER => 'warning',
             self::RED => 'danger',
             default => 'gray',
         };

@@ -10,6 +10,6 @@
 @endphp
 <div class="kis-card {{ $height }} p-5" aria-busy="true">
     <div class="h-4 w-40 animate-pulse rounded bg-gray-100 dark:bg-white/5"></div>
-    <div class="mt-2 h-3 w-64 animate-pulse rounded bg-gray-100 dark:bg-white/5"></div>
+    <div class="mt-2 h-3 w-64 max-w-full animate-pulse rounded bg-gray-100 dark:bg-white/5"></div>
     <div class="mt-8 h-[60%] animate-pulse rounded-[11px] bg-gray-50 dark:bg-white/[.03]"></div>
 </div>

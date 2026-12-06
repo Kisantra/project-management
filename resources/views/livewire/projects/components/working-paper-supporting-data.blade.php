@@ -31,10 +31,9 @@
 </section>
 <section class="wp-data-section">
     <div class="wp-data-heading"><h4>Bukti terkait</h4><small>{{ count($point['evidence']) }} berkas</small></div>
-    @forelse ($point['evidence'] as $file)
-        <button class="wp-file" wire:click="download({{ $file['id'] }})" wire:loading.attr="disabled">
-            <b>{{ $file['index_code'] }}</b><span>{{ $file['name'] }}@if (filled($file['proves']))<small>{{ $file['proves'] }}</small>@endif</span>
-            <x-heroicon-o-arrow-down-tray class="pd-ic"/><span class="sr-only">Unduh</span>
-        </button>
-    @empty <p class="wp-muted">Belum ada bukti yang ditautkan.</p>@endforelse
+    @if ($sourceFiles->isNotEmpty())
+        @include('livewire.projects.components.working-paper-point-sources', ['details' => true])
+    @else
+        <p class="wp-muted">Belum ada bukti yang ditautkan.</p>
+    @endif
 </section>

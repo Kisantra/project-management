@@ -1,0 +1,85 @@
+.fi-resource-sop-legal-documents {
+    --legal-line: rgb(var(--gray-200));
+    --legal-soft: rgb(var(--gray-50));
+    --legal-muted: rgb(var(--gray-600));
+    --legal-action: rgb(var(--primary-700));
+}
+.dark .fi-resource-sop-legal-documents {
+    --legal-line: rgb(var(--gray-700));
+    --legal-soft: rgb(var(--gray-800));
+    --legal-muted: rgb(var(--gray-400));
+    --legal-action: rgb(var(--primary-300));
+}
+.fi-resource-sop-legal-documents .fi-tabs {
+    align-self: start;
+    margin-inline: 0;
+    padding: 4px;
+    border: 1px solid var(--legal-line);
+    background: var(--legal-soft);
+    border-radius: 12px;
+    box-shadow: none;
+}
+.fi-resource-sop-legal-documents .fi-tabs-item { padding-inline: 12px; }
+.fi-resource-sop-legal-documents .fi-tabs-item-active { background: rgb(var(--primary-700)); }
+.fi-resource-sop-legal-documents .fi-tabs-item-active .fi-tabs-item-label { color: white; }
+.fi-resource-sop-legal-documents .fi-tabs-item-active .fi-badge { background: rgb(255 255 255 / .16); color: white; box-shadow: none; }
+.fi-resource-sop-legal-documents .fi-ta-ctn { border: 1px solid var(--legal-line); border-radius: 14px; box-shadow: none; }
+.fi-resource-sop-legal-documents .fi-ta { min-width: 0; }
+.fi-resource-sop-legal-documents .fi-ta-header-cell { background: var(--legal-soft); }
+.fi-resource-sop-legal-documents .fi-ta-header-cell-label { letter-spacing: normal; text-transform: none; font-size: .8125rem; font-weight: 650; color: var(--legal-muted); }
+.fi-resource-sop-legal-documents .fi-ta-text { gap: 2px; }
+.fi-resource-sop-legal-documents .fi-table-cell-name { min-width: 12rem; }
+.fi-resource-sop-legal-documents .fi-table-cell-name .fi-ta-text { overflow-wrap: anywhere; }
+.fi-resource-sop-legal-documents .fi-table-cell-name p { max-width: 58ch; }
+.fi-resource-sop-legal-documents .fi-table-cell-name a:hover .fi-ta-text-item-label { color: var(--legal-action); text-decoration: underline; text-underline-offset: 3px; }
+.fi-resource-sop-legal-documents .fi-ta-text p { font-size: .78rem; line-height: 1.5; color: var(--legal-muted); }
+.fi-resource-sop-legal-documents :is(.fi-table-cell-order, .fi-table-cell-client-documents-count) { font-variant-numeric: tabular-nums; }
+.fi-resource-sop-legal-documents .legal-sop-status { margin-inline: .75rem; min-height: 28px; }
+.legal-sop-status:hover:enabled { outline: 1px solid currentColor; }
+.legal-sop-status:focus-visible { outline: 2px solid var(--legal-action); outline-offset: 3px; }
+.legal-sop-status:disabled { cursor: default; }
+.fi-resource-sop-legal-documents .legal-sop-order .fi-input-wrp { max-width: 10rem; }
+.fi-resource-sop-legal-documents .fi-ta-header-toolbar { flex-wrap: wrap; gap: .5rem; }
+.fi-resource-sop-legal-documents .fi-ta-header-toolbar > div:has(.fi-ta-search-field) { flex: 1; min-width: min(100%, 13rem); gap: .625rem; }
+.fi-resource-sop-legal-documents .fi-ta-search-field { flex: 1; min-width: 0; max-width: 24rem; }
+.fi-resource-sop-legal-documents .fi-ta-filters-dropdown { margin-inline-start: auto; }
+.fi-resource-sop-legal-documents [data-filtered="no"] .fi-btn-badge-ctn { display: none; }
+
+/* Switch to a labeled document list when the sidebar leaves too little room for the table. */
+@media (max-width: 820px), (min-width: 1024px) and (max-width: 1130px) {
+    .fi-resource-sop-legal-documents .fi-ta-table,
+    .fi-resource-sop-legal-documents .fi-ta-table :is(thead, tbody) { display: block; width: 100%; }
+    .fi-resource-sop-legal-documents .fi-ta-table thead tr { display: flex; align-items: center; padding-inline: 14px; background: var(--legal-soft); }
+    .fi-resource-sop-legal-documents .fi-ta-table thead th:not(.fi-ta-selection-cell, .fi-table-header-cell-order, .fi-table-header-cell-name) { display: none; }
+    .fi-resource-sop-legal-documents .fi-ta-table thead th { padding: 8px 5px; }
+    .fi-resource-sop-legal-documents .fi-ta-table thead .fi-ta-selection-cell { flex: none; width: 23px; padding-inline: 0; }
+    .fi-resource-sop-legal-documents .fi-ta-table thead .fi-ta-selection-cell > div { padding: 0; }
+    .fi-resource-sop-legal-documents .fi-ta-row {
+        display: grid;
+        grid-template-columns: 20px minmax(0, 1fr) auto auto;
+        grid-template-areas: "pick name name menu" ". scope scope status" ". order required uploads";
+        gap: 8px;
+        align-items: start;
+        padding: 14px;
+    }
+    .fi-resource-sop-legal-documents .fi-ta-row :is(.fi-ta-cell, .fi-ta-text, .fi-ta-selection-cell > div, .fi-ta-actions-cell > div) { padding: 0; }
+    .fi-resource-sop-legal-documents .fi-ta-row .fi-ta-selection-cell { grid-area: pick; padding-top: 2px; }
+    .fi-resource-sop-legal-documents .fi-table-cell-name { grid-area: name; min-width: 0; }
+    .fi-resource-sop-legal-documents .fi-ta-actions-cell { grid-area: menu; justify-self: end; }
+    .fi-resource-sop-legal-documents .fi-table-cell-client-type { grid-area: scope; }
+    .fi-resource-sop-legal-documents .fi-table-cell-client-type .fi-ta-text { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }
+    .fi-resource-sop-legal-documents .fi-table-cell-is-active { grid-area: status; justify-self: end; }
+    .fi-resource-sop-legal-documents .legal-sop-status { margin: 0; }
+    .fi-resource-sop-legal-documents .fi-table-cell-order { grid-area: order; }
+    .fi-resource-sop-legal-documents .fi-table-cell-is-required { grid-area: required; }
+    .fi-resource-sop-legal-documents .fi-table-cell-client-documents-count { grid-area: uploads; justify-self: end; border-inline-start: 1px solid var(--legal-line); }
+    .fi-resource-sop-legal-documents .fi-table-cell-client-documents-count .fi-ta-col-wrp { padding-inline-start: 8px; }
+    .fi-resource-sop-legal-documents :is(.fi-table-cell-order, .fi-table-cell-client-documents-count) .fi-ta-text { display: flex; gap: 4px; align-items: baseline; }
+    .fi-resource-sop-legal-documents .fi-table-cell-order .fi-ta-text::before { content: 'Urutan'; }
+    .fi-resource-sop-legal-documents .fi-table-cell-client-documents-count .fi-ta-text::after { content: 'unggahan'; }
+    .fi-resource-sop-legal-documents :is(.fi-table-cell-order, .fi-table-cell-is-required, .fi-table-cell-client-documents-count) :is(.fi-ta-text, .fi-ta-text-item-label) { font-size: .75rem; line-height: 1.5; color: var(--legal-muted); }
+}
+@media (max-width: 640px) {
+    .fi-resource-sop-legal-documents .workflow-index { display: none; }
+    .fi-resource-sop-legal-documents .fi-tabs-item { padding-inline: 8px; }
+}

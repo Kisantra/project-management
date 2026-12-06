@@ -114,6 +114,7 @@ class ProjectCommandCenter extends Component
         $projects = $this->baseProjectQuery()
             ->with([
                 'client:id,name',
+                'statusRecord',
                 'pic:id,name,avatar_url',
                 'steps.tasks',
                 'steps.requiredDocuments',
@@ -163,6 +164,8 @@ class ProjectCommandCenter extends Component
                 'pic' => $project->pic?->name,
                 'pic_avatar' => $project->pic?->avatar_url,
                 'status' => $project->status,
+                'status_label' => $project->status_label,
+                'status_tone' => $project->status_tone,
                 'priority' => $project->priority,
                 'progress' => $progress,
                 'total_items' => $totalItems,

@@ -4,48 +4,92 @@ namespace App\Livewire\Projects\Components;
 
 use App\Models\Project;
 use App\Models\User;
-use Livewire\Component;
+use App\Support\Access\PathPermission;
+use Filament\Actions\Action;
+use Filament\Actions\Concerns\InteractsWithActions;
+use Filament\Actions\Contracts\HasActions;
+use Filament\Forms\Components\Radio;
+use Filament\Forms\Concerns\InteractsWithForms;
+use Filament\Forms\Contracts\HasForms;
 use Filament\Notifications\Notification;
+use Livewire\Component;
 
-
-class ProjectPersonInCharge extends Component
+class ProjectPersonInCharge extends Component implements HasActions, HasForms
 {
+    use InteractsWithActions, InteractsWithForms;
+
     public Project $project;
-    public $showChangePicModal = false;
 
     protected $listeners = [
         'open-change-pic-modal' => 'openChangePicModal',
         'close-change-pic-modal' => 'closeChangePicModal',
     ];
 
-    public function mount(Project $project)
+    private function canManagePic(): bool
     {
-        $this->project = $project;
+        $user = auth()->user();
+
+        return PathPermission::allows($user, 'projects/'.$this->project->id) && ! $user->hasRole(['staff', 'client']);
     }
 
-    public function openChangePicModal()
+    public function openChangePicModal(): void
     {
-        $this->showChangePicModal = true;
+        $this->mountAction('choosePic');
     }
 
-    public function closeChangePicModal()
+    public function closeChangePicModal(): void
     {
-        $this->showChangePicModal = false;
+        if ($this->getMountedAction()?->getName() === 'choosePic') {
+            $this->unmountAction();
+        }
+    }
+
+    public function choosePicAction(): Action
+    {
+        return Action::make('choosePic')->label($this->project->pic_id ? 'Ubah PIC' : 'Tugaskan PIC')
+            ->visible(fn () => $this->canManagePic())
+            ->modalDescription('Pilih penanggung jawab untuk '.$this->project->client->name.'.')
+            ->modalWidth('lg')->modalFooterActionsAlignment('end')
+            ->modalSubmitActionLabel('Simpan PIC')->modalCancelActionLabel('Batal')
+            ->modalSubmitAction(fn ($action) => $action->disabled($this->availableUsers->isEmpty()))
+            ->form([
+                Radio::make('pic_id')->label('Penanggung jawab')->required()
+                    ->default($this->project->pic_id)->options(fn () => $this->availableUsers->pluck('name', 'id'))
+                    ->in(fn () => $this->availableUsers->modelKeys())
+                    ->validationMessages(['required' => 'Pilih satu penanggung jawab.', 'in' => 'Pilih pengguna yang ditugaskan ke klien ini.'])
+                    ->view('livewire.projects.components.project-team-picker',
+                        fn () => ['people' => $this->availableUsers, 'multiple' => false]),
+            ])
+            ->action(function (array $data, Action $action): void {
+                if (! $this->assignPic((int) $data['pic_id'])) {
+                    $action->halt();
+                }
+            });
+    }
+
+    public function clearPicAction(): Action
+    {
+        return Action::make('clearPic')->label('Hapus PIC')->color('danger')
+            ->visible(fn () => $this->canManagePic() && $this->project->pic_id)
+            ->requiresConfirmation()->modalHeading('Hapus penanggung jawab?')
+            ->modalDescription(fn () => $this->project->pic?->name.' akan dilepas dari tugas sebagai PIC proyek ini.')
+            ->modalSubmitActionLabel('Hapus PIC')->modalCancelActionLabel('Batal')
+            ->action(fn () => $this->removePic());
     }
 
     /**
      * Assign a new PIC to the project
      */
-    public function assignPic($userId)
+    public function assignPic(int $userId): bool
     {
         // Check permissions
-        if (auth()->user()->hasRole(['staff', 'client'])) {
+        if (! $this->canManagePic()) {
             Notification::make()
                 ->title('Akses Ditolak')
                 ->body('Anda tidak memiliki izin untuk menugaskan PIC.')
                 ->danger()
                 ->send();
-            return;
+            return false;
         }
 
         try {
@@ -58,18 +102,20 @@ class ProjectPersonInCharge extends Component
                     ->body('Pengguna yang dipilih tidak ditugaskan ke klien ini.')
                     ->danger()
                     ->send();
-                return;
+                return false;
             }
 
             $previousPic = $this->project->pic;
             
+            if ($previousPic?->id === $user->id) {
+                return true;
+            }
+
             // Assign new PIC
             $this->project->update(['pic_id' => $userId]);
 
-            // Close modal and refresh project
-            $this->closeChangePicModal();
-            $this->dispatch('close-modal', id: 'pic-modal');
             $this->project->refresh();
+            $this->dispatch('refresh');
 
             // Send notifications
             $this->sendPicChangeNotification($user, $previousPic, 'assigned');
@@ -80,6 +126,7 @@ class ProjectPersonInCharge extends Component
                 ->success()
                 ->send();
 
+            return true;
         } catch (\Exception $e) {
             \Log::error('Failed to assign PIC', [
                 'project_id' => $this->project->id,
@@ -92,6 +139,8 @@ class ProjectPersonInCharge extends Component
                 ->body('Gagal menugaskan PIC. Silakan coba lagi.')
                 ->danger()
                 ->send();
+
+            return false;
         }
     }
 
@@ -101,7 +150,7 @@ class ProjectPersonInCharge extends Component
     public function removePic()
     {
         // Check permissions
-        if (auth()->user()->hasRole(['staff', 'client'])) {
+        if (! $this->canManagePic()) {
             Notification::make()
                 ->title('Akses Ditolak')
                 ->body('Anda tidak memiliki izin untuk menghapus PIC.')
@@ -125,9 +174,8 @@ class ProjectPersonInCharge extends Component
             // Remove PIC
             $this->project->update(['pic_id' => null]);
 
-            // Close modal and refresh project
-            $this->dispatch('close-modal', id: 'pic-modal');
             $this->project->refresh();
+            $this->dispatch('refresh');
 
             // Send notifications
             $this->sendPicChangeNotification(null, $previousPic, 'removed');
@@ -157,9 +205,11 @@ class ProjectPersonInCharge extends Component
      */
     public function getAvailableUsersProperty()
     {
+        abort_unless($this->canManagePic(), 403);
+
         return User::whereHas('userClients', function($query) {
             $query->where('client_id', $this->project->client_id);
-        })->with('roles')->get();
+        })->with('roles')->orderBy('name')->orderBy('id')->get(['id', 'name', 'email', 'avatar_url']);
     }
 
     /**
@@ -262,6 +312,6 @@ class ProjectPersonInCharge extends Component
     
     public function render()
     {
-        return view('livewire.projects.components.project-person-in-charge');
+        return view('livewire.projects.components.project-person-in-charge', ['canManagePic' => $this->canManagePic()]);
     }
 }

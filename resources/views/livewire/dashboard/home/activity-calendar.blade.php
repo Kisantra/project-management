@@ -1,4 +1,6 @@
 @php($hint = $data['total'] ? 'Pilih tanggal untuk melihat rincian.' : 'Belum ada aktivitas tercatat dalam periode ini.')
+{{-- Livewire keeps its lazy placeholder's div. Alpine belongs to the calendar inside it. --}}
+<div>
 <section class="kis-card desk-contributions" aria-labelledby="activity-calendar-title"
     style="--weeks: {{ $data['weeks'] }}" x-data="{
         date: '', label: '', readout: '', selection: '', detail: null, busy: false, failed: false, requestId: 0, requestedPage: 1,
@@ -136,23 +138,38 @@
 
     <div id="activity-day-detail" class="desk-contribution-detail" x-show="date" x-cloak>
         <div class="desk-contribution-detail-head">
-            <h3 x-text="label"></h3>
+            <div>
+                <h3 x-text="label"></h3>
+                @unless ($mine)
+                    <p class="desk-contribution-summary" x-show="!busy && !failed && detail?.total"
+                       x-text="detail ? detail.total.toLocaleString('id-ID') + ' aktivitas dari ' + detail.userCount.toLocaleString('id-ID') + ' pengguna' : ''"></p>
+                @endunless
+            </div>
             <button type="button" @click="close()" aria-label="Tutup rincian aktivitas"><x-heroicon-m-x-mark /></button>
         </div>
         <div aria-live="polite" :aria-busy="busy">
             <p class="desk-empty" x-show="busy">Memuat aktivitas…</p>
             <div class="desk-empty" x-show="!busy && failed">Rincian belum bisa dimuat. <button type="button" class="kis-card__link" @click="load(requestedPage)">Coba lagi</button></div>
             <p class="desk-empty" x-show="!busy && !failed && detail?.total === 0">Tidak ada aktivitas tercatat pada tanggal ini.</p>
-            <ol x-show="!busy && !failed && detail?.total">
+            <ol x-show="!busy && !failed && detail?.total" @class(['desk-contribution-people' => ! $mine])>
                 <template x-for="row in detail?.rows ?? []" :key="row.id">
-                    <li><time x-text="row.time"></time><div><b x-text="row.user"></b><p x-text="row.text"></p></div></li>
+                    @if ($mine)
+                        <li><time x-text="row.time"></time><div><b x-text="row.user"></b><p x-text="row.text"></p></div></li>
+                    @else
+                        <li>
+                            <span class="desk-avatar" aria-hidden="true" x-text="row.initials"></span>
+                            <b x-text="row.user"></b>
+                            <span class="desk-contribution-count"><b x-text="row.count.toLocaleString('id-ID')"></b> aktivitas</span>
+                        </li>
+                    @endif
                 </template>
             </ol>
         </div>
         <nav class="desk-contribution-pager" aria-label="Halaman aktivitas harian" x-show="detail?.lastPage > 1 && !failed">
             <span x-text="'Halaman ' + detail?.page + ' dari ' + detail?.lastPage"></span>
-            <button type="button" aria-label="Aktivitas lebih baru" @click="load(detail.page - 1)" :disabled="busy || detail?.page <= 1"><x-heroicon-m-chevron-left /></button>
-            <button type="button" aria-label="Aktivitas lebih lama" @click="load(detail.page + 1)" :disabled="busy || detail?.page >= detail?.lastPage"><x-heroicon-m-chevron-right /></button>
+            <button type="button" aria-label="Halaman sebelumnya" @click="load(detail.page - 1)" :disabled="busy || detail?.page <= 1"><x-heroicon-m-chevron-left /></button>
+            <button type="button" aria-label="Halaman berikutnya" @click="load(detail.page + 1)" :disabled="busy || detail?.page >= detail?.lastPage"><x-heroicon-m-chevron-right /></button>
         </nav>
     </div>
 </section>
+</div>

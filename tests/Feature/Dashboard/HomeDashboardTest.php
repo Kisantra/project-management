@@ -292,7 +292,15 @@ class HomeDashboardTest extends TestCase
         $office = HomeDashboard::for($user, HomeDashboard::KANTOR);
         $officeDay = collect($office->activityCalendar()['days'])->filter()->firstWhere('date', '2032-02-29');
         $this->assertSame(8, $officeDay['count']);
-        $this->assertSame('Aktivitas rekan', $office->activityDay('2032-02-29', 1)['rows'][0]['text']);
+        $summary = $office->activityDay('2032-02-29', 1);
+        $this->assertSame($officeDay['count'], $summary['total']);
+        $this->assertSame(2, $summary['userCount']);
+        // Both accounts have the same display name.
+        $this->assertSame([$user->id => 7, $other->id => 1], array_column($summary['rows'], 'count', 'id'));
+        $this->assertArrayNotHasKey('text', $summary['rows'][0]);
+        $this->assertSame([], $office->activityDay('2032-02-28', 1)['rows']);
+        Livewire::withoutLazyLoading()->test(Section::class, ['section' => 'activity-calendar', 'scope' => 'kantor'])
+            ->assertSee('Aktivitas kantor')->call('activityDay', '2032-02-29')->assertReturned($summary);
         Livewire::withoutLazyLoading()->test(Section::class, ['section' => 'activity-calendar', 'scope' => 'saya'])
             ->assertSee('Aktivitas saya')->call('activityDay', '2032-02-29', 2)->assertReturned($second)
             ->call('activityDay', '2031-02-28')->assertHasErrors(['date']);
@@ -300,5 +308,46 @@ class HomeDashboardTest extends TestCase
         Livewire::withoutLazyLoading()->test(Section::class, ['section' => 'activity-calendar', 'scope' => 'saya'])
             ->assertSee('Belum ada aktivitas tercatat dalam periode ini.')
             ->assertViewHas('data', fn ($data) => $data['total'] === 0 && $data['activeDays'] === 0);
+    }
+
+    public function test_office_activity_paginates_contributors_and_keeps_the_full_day_total(): void
+    {
+        $viewer = $this->user();
+        $countByUser = [];
+        for ($i = 1; $i <= 8; $i++) {
+            $actor = $this->user();
+            $countByUser[$actor->id] = $i;
+            DB::table('user_activities')->insert(array_fill(0, $i, [
+                'user_id' => $actor->id, 'action' => 'project_updated', 'description' => 'Uji',
+                'created_at' => now(), 'updated_at' => now(),
+            ]));
+        }
+
+        $office = HomeDashboard::for($viewer, HomeDashboard::KANTOR);
+        $first = $office->activityDay(today()->toDateString(), 1);
+        $last = $office->activityDay(today()->toDateString(), 99);
+        $this->assertSame(36, $first['total']);
+        $this->assertSame(8, $last['userCount']);
+        $this->assertSame($first['total'], $last['total']);
+        $this->assertSame(2, $last['page']);
+        $this->assertSame(2, $last['lastPage']);
+        $this->assertCount(6, $first['rows']);
+        $this->assertSame(array_reverse($countByUser, true), array_column([...$first['rows'], ...$last['rows']], 'count', 'id'));
+    }
+
+    public function test_lazy_activity_calendar_keeps_its_root_when_the_placeholder_is_replaced(): void
+    {
+        $this->actingAs($this->user());
+        $calendar = Livewire::withoutLazyLoading()->test(Section::class, ['section' => 'activity-calendar', 'scope' => 'kantor']);
+        $placeholder = $calendar->instance()->placeholder()->render();
+
+        $root = static function (string $html): string {
+            $document = new \DOMDocument();
+            $document->loadHTML($html, LIBXML_HTML_NOIMPLIED | LIBXML_HTML_NODEFDTD | LIBXML_NOERROR | LIBXML_NOWARNING);
+
+            return $document->documentElement->tagName;
+        };
+
+        $this->assertSame($root($placeholder), $root($calendar->html()));
     }
 }

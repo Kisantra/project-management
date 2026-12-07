@@ -31,7 +31,7 @@
             try {
                 const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
                 if (ios && !navigator.standalone && !matchMedia('(display-mode: standalone)').matches) {
-                    this.message = 'Buka menu Bagikan, pilih Tambah ke Layar Utama, lalu buka Kisantra dari ikon tersebut.'
+                    this.message = 'Buka menu Bagikan, pilih Tambah ke Layar Utama, lalu buka Project dari ikon tersebut.'
                     return
                 }
                 if (!window.isSecureContext || !('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
@@ -54,7 +54,7 @@
                     }
                 }
                 if (Notification.permission === 'denied') {
-                    this.message = 'Izinkan notifikasi Kisantra melalui pengaturan browser atau perangkat.'
+                    this.message = 'Izinkan notifikasi Project melalui pengaturan browser atau perangkat.'
                     return
                 }
                 this.ready = true
@@ -84,7 +84,7 @@
                     return
                 }
                 const registration = await window.kisantraPushWorker
-                if (!registration) throw new Error('Pemasangan Kisantra belum selesai. Muat ulang halaman dan coba lagi.')
+                if (!registration) throw new Error('Pemasangan Project belum selesai. Muat ulang halaman dan coba lagi.')
                 if (!registration.active) {
                     const worker = registration.installing || registration.waiting
                     await new Promise((resolve, reject) => {
@@ -92,7 +92,7 @@
                         function finish(ok) {
                             clearTimeout(timer)
                             worker?.removeEventListener('statechange', check)
-                            ok ? resolve() : reject(new Error('Pemasangan Kisantra belum selesai. Coba lagi.'))
+                            ok ? resolve() : reject(new Error('Pemasangan Project belum selesai. Coba lagi.'))
                         }
                         function check() {
                             if (worker?.state === 'activated') finish(true)

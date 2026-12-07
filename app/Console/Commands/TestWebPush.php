@@ -37,7 +37,7 @@ class TestWebPush extends Command
         }
 
         $message = [
-            'body' => 'Ini notifikasi uji Kisantra. Ketuk untuk membuka dashboard.',
+            'body' => 'Ini notifikasi uji. Ketuk untuk membuka dashboard.',
             'url' => '/',
             'tag' => 'webpush-test-'.Str::uuid(),
         ];

@@ -261,11 +261,15 @@
 .desk-contribution-detail { padding: 14px 20px; border-top: 1px solid var(--desk-border); }
 .desk-contribution-detail-head { justify-content: space-between; }
 .desk-contribution-detail h3 { font-size: .9rem; font-weight: 700; }
+.desk-contribution-summary { margin-block: 2px 5px; font-size: .78rem; color: var(--desk-muted); }
 .desk-contribution-detail li { display: grid; grid-template-columns: 48px minmax(0,1fr); gap: 8px; padding-block: 10px; font-size: .81rem; overflow-wrap: anywhere; }
 .desk-contribution-detail li + li { border-top: 1px solid var(--desk-border); }
 .desk-contribution-detail time, .desk-contribution-pager { color: var(--desk-muted); font-size: .76rem; }
 .desk-contribution-detail li b { font-weight: 650; }
 .desk-contribution-detail li p { margin-top: 2px; }
+.desk-contribution-detail .desk-contribution-people li { grid-template-columns: auto minmax(0,1fr) auto; align-items: center; gap: 10px; }
+.desk-contribution-count { white-space: nowrap; color: var(--desk-muted); font-size: .76rem; }
+.desk-contribution-count b { color: var(--desk-ink); font-variant-numeric: tabular-nums; }
 .desk-contribution-detail .desk-empty { padding: 12px 0 4px; }
 .desk-contribution-pager { justify-content: flex-end; border-top: 1px solid var(--desk-border); padding-top: 9px; }
 .desk-contribution-pager span { margin-inline-end: auto; }

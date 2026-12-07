@@ -779,8 +779,31 @@ class HomeDashboard
 
         $start = Carbon::parse($date)->startOfDay();
         $query = $this->activityQuery()->where('created_at', '>=', $start)->where('created_at', '<', $start->copy()->addDay());
-        $total = $query->count();
         $size = 6;
+        if (! $this->isMine()) {
+            $counts = $query->select('user_id')->selectRaw('COUNT(*) AS activities')->groupBy('user_id');
+            $people = DB::query()->fromSub($counts, 'daily')
+                ->leftJoin('users', 'users.id', '=', 'daily.user_id')
+                ->orderByDesc('daily.activities')->orderBy('users.name')->orderBy('daily.user_id')
+                ->get(['daily.user_id', 'users.name', 'daily.activities']);
+            $lastPage = max(1, (int) ceil($people->count() / $size));
+            $page = min($page, $lastPage);
+
+            return [
+                'total' => (int) $people->sum('activities'), 'userCount' => $people->count(),
+                'page' => $page, 'lastPage' => $lastPage,
+                'rows' => $people->forPage($page, $size)->values()->map(function ($row) {
+                    $name = $row->name ?? 'Sistem';
+
+                    return [
+                        'id' => $row->user_id ?? 'system', 'user' => $name,
+                        'initials' => self::initials($name), 'count' => (int) $row->activities,
+                    ];
+                })->all(),
+            ];
+        }
+
+        $total = $query->count();
         $lastPage = max(1, (int) ceil($total / $size));
         $page = min($page, $lastPage);
         $rows = $query->with('user:id,name')->orderByDesc('created_at')->orderByDesc('id')->forPage($page, $size)

@@ -28,6 +28,7 @@ use Illuminate\Support\Facades\Vite;
 use Livewire\Livewire;
 use Illuminate\Support\Facades\Gate;
 use App\Support\Access\PathPermission;
+use App\Support\Ui\ContentVersionedJs;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -83,7 +84,7 @@ class AppServiceProvider extends ServiceProvider
         FilamentAsset::register([
             Js::make('filament-notification-sounds', __DIR__ . '/../../resources/js/filament-notification-sounds.js'),
             // Alpine data for the <x-kis.*> components (DESIGN.md).
-            Js::make('kis-ui', __DIR__ . '/../../resources/js/kis-ui.js'),
+            ContentVersionedJs::make('kis-ui', resource_path('js/kis-ui.js')),
         ]);
 
         // BODY_END is also rendered on the login pages. This modal downloads,

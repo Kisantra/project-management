@@ -84,7 +84,7 @@
                                     @if ($row['description'])<div><dt>Keterangan</dt><dd>{{ $row['description'] }}</dd></div>@endif
                                     @if ($row['admin_notes'])<div><dt>Catatan internal</dt><dd>{{ $row['admin_notes'] }}</dd></div>@endif
                                     @if ($row['files'])<div><dt>Berkas</dt><dd>@foreach ($row['files'] as $file)
-                                        <div>{{ $file['name'] }} @if ($revision && empty($file['archive']['path']))<small>Pratinjau belum tersedia pada revisi ini.</small>@endif @if ($file['index'])@if ($revision)<span>{{ $file['index'] }}</span>@else<a class="wp-d-index" href="{{ route('filament.admin.resources.projects.view', ['record' => $project, 'lembar' => 'B']).'#kertas-kerja' }}">{{ $file['index'] }}</a>@endif @endif</div>
+                                        <div>{{ $file['name'] }} @if ($revision && empty($file['archive']['path']))<small>Pratinjau belum tersedia pada revisi ini.</small>@endif @if ($file['index'])@if ($revision)<span>{{ $file['index'] }}</span>@else<a class="wp-d-index" href="?lembar=B#kertas-kerja">{{ $file['index'] }}</a>@endif @endif</div>
                                     @endforeach</dd></div>@endif
                                 </dl>
                             </details>

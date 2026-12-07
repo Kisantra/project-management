@@ -24,7 +24,7 @@
                 Tarik {{ $missing }} poin dari A-1
             </x-filament::button>
         @elseif (!$revision)
-            <a class="wp-edit-link" href="{{ route('filament.admin.resources.projects.view', ['record' => $project, 'lembar' => 'A']).'#kertas-kerja' }}">Buka A-1<x-heroicon-m-arrow-up-right class="pd-ic"/></a>
+            <a class="wp-edit-link" href="?lembar=A#kertas-kerja">Buka A-1<x-heroicon-m-arrow-up-right class="pd-ic"/></a>
         @endif
     </div>
     @if ($rows->isEmpty())

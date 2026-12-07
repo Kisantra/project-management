@@ -39,6 +39,7 @@
         "leandrocfe/filament-apex-charts": "^3.1",
         "maatwebsite/excel": "^3.1",
         "malzariey/filament-daterangepicker-filter": "^3.2",
+        "minishlink/web-push": "^9.0",
         "moataz-01/filament-notification-sound": "^1.0",
         "mokhosh/filament-kanban": "^2.11",
         "nben/filament-record-nav": "^1.0",

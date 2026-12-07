@@ -308,11 +308,15 @@ class ProjectWorkingPaper extends Component implements HasForms
             if ($paper->editable() && ! $paper->prepared_by) {
                 $paper->prepared_by = auth()->id();
             }
+            $previousStatus = $paper->status;
             if ($change($paper) === false) {
                 return;
             }
             $paper->lock_version++;
             $paper->save();
+            if ($paper->status !== $previousStatus) {
+                \App\Jobs\SendWorkingPaperPush::forTransition($paper, auth()->id());
+            }
             $project->logActivity('working_paper_updated', $paper->index_code.' · '.$message);
             $this->version = $paper->lock_version;
         });

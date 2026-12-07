@@ -41,6 +41,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        $this->app->bind(\TomatoPHP\FilamentPWA\Http\Controllers\PWAController::class, \App\Http\Controllers\PwaManifestController::class);
         $this->app->scoped(\App\Support\ClientPortal\ClientContext::class);
     }
 
@@ -85,6 +86,7 @@ class AppServiceProvider extends ServiceProvider
             Js::make('filament-notification-sounds', __DIR__ . '/../../resources/js/filament-notification-sounds.js'),
             // Alpine data for the <x-kis.*> components (DESIGN.md).
             ContentVersionedJs::make('kis-ui', resource_path('js/kis-ui.js')),
+            ContentVersionedJs::make('device-notifications', resource_path('js/device-notifications.js')),
         ]);
 
         // BODY_END is also rendered on the login pages. This modal downloads,

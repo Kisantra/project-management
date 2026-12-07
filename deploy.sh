@@ -52,6 +52,9 @@ php artisan migrate
 log "Memasang dependensi PHP"
 composer install --no-dev --optimize-autoloader --no-interaction --prefer-dist
 
+log "Menyiapkan kunci notifikasi perangkat"
+php artisan webpush:keys
+
 log "Membangun aset frontend"
 # public/build ada di .gitignore, jadi aset WAJIB dibangun di server.
 # Tanpa langkah ini, seluruh token CSS dashboard hilang dan tampilannya rusak.

@@ -104,9 +104,26 @@ class TaxDeadlineService
     public function deadlinesFor(Carbon $anchor, ?Carbon $today = null, int|array|null $clientId = null): array
     {
         $today = ($today ?? Carbon::today())->copy()->startOfDay();
-        $period = $this->periodFor($anchor);
-        $counts = $this->outstandingCounts($period, $clientId);
+        $counts = $this->outstandingCounts($this->periodFor($anchor), $clientId);
 
+        return array_map(function (array $deadline) use ($today, $counts) {
+            $daysRemaining = $today->diffInDays($deadline['date'], false);
+            $outstanding = $counts[$deadline['key']];
+
+            return $deadline + [
+                'outstanding' => $outstanding,
+                'days_remaining' => $daysRemaining,
+                'is_passed' => $daysRemaining < 0,
+                'tone' => $this->toneFor($daysRemaining, $outstanding),
+                'position' => $this->positionInMonth($deadline['date']),
+            ];
+        }, $this->calendarDatesFor($anchor));
+    }
+
+    /** The agenda needs filing dates and labels without querying client balances. */
+    public function calendarDatesFor(Carbon $anchor): array
+    {
+        $period = $this->periodFor($anchor);
         $definitions = [
             [
                 'key' => self::PPH,
@@ -118,7 +135,6 @@ class TaxDeadlineService
                 'label' => 'Batas Lapor PPh 21 & Unifikasi',
                 'short' => 'PPh 21 & Unifikasi',
                 'detail' => 'SPT Masa PPh 21 dan PPh Unifikasi',
-                'outstanding' => $counts[self::PPH],
             ],
             [
                 'key' => self::PPN,
@@ -126,7 +142,6 @@ class TaxDeadlineService
                 'label' => 'Batas Lapor PPN',
                 'short' => 'PPN',
                 'detail' => 'SPT Masa PPN',
-                'outstanding' => $counts[self::PPN],
             ],
             [
                 'key' => self::PAYMENT,
@@ -134,25 +149,14 @@ class TaxDeadlineService
                 'label' => 'Batas Bayar',
                 'short' => 'Bayar',
                 'detail' => 'Pembayaran seluruh jenis pajak',
-                'outstanding' => $counts[self::PAYMENT],
             ],
         ];
 
-        return array_map(function (array $definition) use ($anchor, $today, $period) {
-            $date = $this->deadlineDate($anchor, $definition['day']);
-            $daysRemaining = $today->diffInDays($date, false);
-            $outstanding = $definition['outstanding'];
-
-            return $definition + [
-                'date' => $date,
-                'period' => $period,
-                'period_label' => $this->periodLabel($period),
-                'days_remaining' => $daysRemaining,
-                'is_passed' => $daysRemaining < 0,
-                'tone' => $this->toneFor($daysRemaining, $outstanding),
-                'position' => $this->positionInMonth($date),
-            ];
-        }, $definitions);
+        return array_map(fn (array $definition) => $definition + [
+            'date' => $this->deadlineDate($anchor, $definition['day']),
+            'period' => $period,
+            'period_label' => $this->periodLabel($period),
+        ], $definitions);
     }
 
     /**

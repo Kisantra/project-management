@@ -2,14 +2,18 @@
 
 namespace App\Filament\Pages\Calendar;
 
+use App\Filament\Resources\ProjectResource;
 use App\Models\CalendarEvent;
 use App\Models\Client;
 use App\Models\Project;
+use App\Models\ProjectStatus;
 use App\Models\User;
 use App\Models\UserActivity;
 use App\Services\CalendarService;
 use App\Services\TaxDeadlineService;
+use App\Support\Access\PathPermission;
 use Carbon\Carbon;
+use DateTimeImmutable;
 use Carbon\CarbonImmutable;
 use Filament\Forms;
 use Filament\Forms\Concerns\InteractsWithForms;
@@ -95,7 +99,7 @@ class Index extends Page implements HasForms
 
     public function mount(): void
     {
-        if ($this->cursor === '' || ! strtotime($this->cursor)) {
+        if (! $this->isCalendarDate($this->cursor)) {
             $this->cursor = today()->toDateString();
         }
         if (! in_array($this->mode, ['month', 'week'], true)) {
@@ -107,7 +111,9 @@ class Index extends Page implements HasForms
 
         // Deep link from a notification or the dashboard: open the record straight away,
         // in edit mode when asked for (?edit=1) and allowed.
-        if ($this->selectedId && CalendarEvent::whereKey($this->selectedId)->exists()) {
+        $linkedEvent = $this->selectedId ? CalendarEvent::find($this->selectedId) : null;
+        if ($linkedEvent) {
+            $this->cursor = $linkedEvent->starts_at->toDateString();
             $this->panelOpen = true;
             if (request()->boolean('edit')) {
                 $this->startEdit();
@@ -117,10 +123,10 @@ class Index extends Page implements HasForms
         }
     }
 
-    /** The page draws its own header (title, counts, month stepper, add button). */
+    /** Header shared by the month and week views. */
     public function getHeader(): ?View
     {
-        return view('filament.pages.calendar.header', $this->headerData());
+        return view('filament.pages.calendar.header', ['mode' => $this->mode]);
     }
 
     /* ------------------------------------------------------------------ */
@@ -131,14 +137,14 @@ class Index extends Page implements HasForms
     {
         $this->cursor = $this->mode === 'week'
             ? Carbon::parse($this->cursor)->subWeek()->toDateString()
-            : Carbon::parse($this->cursor)->startOfMonth()->subMonth()->toDateString();
+            : Carbon::parse($this->cursor)->subMonthNoOverflow()->toDateString();
     }
 
     public function next(): void
     {
         $this->cursor = $this->mode === 'week'
             ? Carbon::parse($this->cursor)->addWeek()->toDateString()
-            : Carbon::parse($this->cursor)->startOfMonth()->addMonth()->toDateString();
+            : Carbon::parse($this->cursor)->addMonthNoOverflow()->toDateString();
     }
 
     public function today(): void
@@ -153,11 +159,19 @@ class Index extends Page implements HasForms
         }
     }
 
-    /** Jump to a day in week view (used by "+N lagi" on a crowded cell). */
-    public function showDay(string $date): void
+    public function selectDay(string $date): void
     {
-        $this->cursor = Carbon::parse($date)->toDateString();
-        $this->mode = 'week';
+        if ($this->isCalendarDate($date)) {
+            $this->cursor = $date;
+            $this->dispatch('calendar-day-selected');
+        }
+    }
+
+    private function isCalendarDate(string $date): bool
+    {
+        $parsed = DateTimeImmutable::createFromFormat('!Y-m-d', $date);
+
+        return $parsed && $parsed->format('Y-m-d') === $date;
     }
 
     public function setStatusFilter(string $status): void
@@ -220,67 +234,62 @@ class Index extends Page implements HasForms
 
     public function form(Form $form): Form
     {
-        return $form->statePath('data')->columns(2)->schema($this->schema('data'));
+        return $form->statePath('data')->columns(1)->schema($this->agendaFields());
     }
 
     public function editForm(Form $form): Form
     {
-        return $form->statePath('editData')->columns(2)->schema($this->schema('editData'));
+        return $form->statePath('editData')->columns(1)->schema($this->agendaFields());
     }
 
-    /** One schema for both forms; $path only feeds the quick time-slot pills. */
-    protected function schema(string $path): array
+    private function agendaFields(): array
     {
         return [
-            Forms\Components\TextInput::make('title')->label('Judul')->required()->maxLength(150)
-                ->placeholder('mis. Meeting laporan SPT Tahunan')->columnSpanFull(),
+            Forms\Components\TextInput::make('title')->label('Judul agenda')->hiddenLabel()
+                ->required()->maxLength(150)->placeholder('Judul agenda')
+                ->extraFieldWrapperAttributes(['class' => 'ag-title-field']),
 
-            Forms\Components\Select::make('kind')->label('Jenis')->required()->native(false)
-                ->options(collect(CalendarEvent::KINDS)->map(fn ($k) => $k['label'])->all()),
-            Forms\Components\DatePicker::make('date')->label('Tanggal')->required()
-                ->native(false)->displayFormat('D, d M Y')->closeOnDateSelection(),
+            Forms\Components\Grid::make(['default' => 2])->schema([
+                Forms\Components\DatePicker::make('date')->label('Tanggal')->required()
+                    ->native(false)->displayFormat('d M Y')->closeOnDateSelection(),
+                Forms\Components\Select::make('kind')->label('Jenis agenda')->required()->native(false)
+                    ->options(array_map(fn (array $kind) => $kind['label'], CalendarEvent::KINDS)),
+            ]),
 
-            Forms\Components\Toggle::make('all_day')->label('Seharian')->live()->inline()->columnSpanFull(),
+            Forms\Components\Toggle::make('all_day')->label('Sepanjang hari')->live()->inline(),
+            Forms\Components\Grid::make(['default' => 2])->hidden(fn (Forms\Get $get) => (bool) $get('all_day'))->schema([
+                Forms\Components\TimePicker::make('start_time')->label('Mulai')->required()
+                    ->seconds(false)->native(false)->minutesStep(5)->displayFormat('H:i'),
+                Forms\Components\TimePicker::make('end_time')->label('Selesai')->placeholder('Tanpa jam selesai')
+                    ->seconds(false)->native(false)->minutesStep(5)->displayFormat('H:i')->after('start_time')
+                    ->validationMessages(['after' => 'Jam selesai harus setelah jam mulai.']),
+            ]),
 
-            Forms\Components\TimePicker::make('start_time')->label('Mulai')->seconds(false)->native(false)
-                ->minutesStep(5)->displayFormat('H:i')->required(fn (Forms\Get $get) => ! $get('all_day'))
-                ->hidden(fn (Forms\Get $get) => (bool) $get('all_day')),
-            Forms\Components\TimePicker::make('end_time')->label('Selesai')->seconds(false)->native(false)
-                ->minutesStep(5)->displayFormat('H:i')->after('start_time')
-                ->validationMessages(['after' => 'Jam selesai harus setelah jam mulai.'])
-                ->hidden(fn (Forms\Get $get) => (bool) $get('all_day')),
+            Forms\Components\Section::make('Peserta dan pengingat')->icon('heroicon-o-users')
+                ->compact()->collapsed()->extraAttributes(['class' => 'ag-disclosure'])->schema([
+                    Forms\Components\Select::make('participants')->label('Undang peserta')->multiple()->native(false)
+                        ->searchable()->options(fn () => $this->participantOptions())->placeholder('Cari anggota tim')
+                        ->helperText('Pembuat agenda otomatis menjadi peserta.'),
+                    Forms\Components\Select::make('reminders')->label('Ingatkan peserta')->multiple()->native(false)
+                        ->options(CalendarEvent::REMINDER_OPTIONS)->placeholder('Tanpa pengingat'),
+                ]),
 
-            // Quick picks: one click sets the start hour; the pickers stay for anything else.
-            Forms\Components\View::make('filament.pages.calendar.partials.time-slots')
-                ->viewData(['path' => $path])
-                ->hidden(fn (Forms\Get $get) => (bool) $get('all_day'))
-                ->columnSpanFull(),
-
-            Forms\Components\TextInput::make('location')->label('Lokasi atau tautan meeting')->maxLength(255)
-                ->placeholder('Kantor klien, ruang rapat, atau tautan Zoom/Meet')->columnSpanFull(),
-
-            Forms\Components\Select::make('client_id')->label('Klien')->native(false)->searchable()->preload()
-                ->options(fn () => Client::query()->where('status', 'Active')->orderBy('name')->pluck('name', 'id'))
-                ->placeholder('Tidak terkait')->live()
-                ->afterStateUpdated(fn (Forms\Set $set) => $set('project_id', null)),
-            Forms\Components\Select::make('project_id')->label('Proyek')->native(false)->searchable()
-                ->options(fn (Forms\Get $get) => Project::query()
-                    ->when($get('client_id'), fn ($q, $id) => $q->where('client_id', $id))
-                    ->whereNotIn('status', ['completed', 'canceled'])
-                    ->orderBy('name')->limit(200)->pluck('name', 'id'))
-                ->placeholder('Tidak terkait')
-                ->helperText('Memilih klien mempersempit daftar proyek.'),
-
-            Forms\Components\Select::make('participants')->label('Peserta')->multiple()->native(false)->searchable()->preload()
-                ->options(fn () => $this->participantOptions())
-                ->helperText('Peserta mendapat undangan dan pengingat. Anda otomatis ikut.'),
-
-            Forms\Components\Select::make('reminders')->label('Pengingat')->multiple()->native(false)
-                ->options(CalendarEvent::REMINDER_OPTIONS)
-                ->helperText('Notifikasi dalam aplikasi ke semua peserta.'),
-
-            Forms\Components\Textarea::make('description')->label('Catatan')->rows(3)->autosize()
-                ->placeholder('Agenda, dokumen yang perlu dibawa, atau data yang diminta')->columnSpanFull(),
+            Forms\Components\Section::make('Lokasi, proyek, dan catatan')->icon('heroicon-o-folder-open')
+                ->compact()->collapsed()->columns(2)->extraAttributes(['class' => 'ag-disclosure'])->schema([
+                    Forms\Components\TextInput::make('location')->label('Lokasi atau tautan')->maxLength(255)
+                        ->placeholder('Nama tempat atau tautan rapat')->columnSpanFull(),
+                    Forms\Components\Select::make('client_id')->label('Klien')->native(false)->searchable()
+                        ->options(fn () => Client::query()->where('status', 'Active')->orderBy('name')->pluck('name', 'id'))
+                        ->placeholder('Pilih klien')->live()->afterStateUpdated(fn (Forms\Set $set) => $set('project_id', null)),
+                    Forms\Components\Select::make('project_id')->label('Proyek')->native(false)->searchable()
+                        ->options(fn (Forms\Get $get) => Project::query()
+                            ->when($get('client_id'), fn ($q, $id) => $q->where('client_id', $id))
+                            ->whereNotIn('status', ['completed', 'canceled'])
+                            ->orderBy('name')->limit(200)->pluck('name', 'id'))
+                        ->placeholder('Pilih proyek'),
+                    Forms\Components\Textarea::make('description')->label('Catatan')->rows(2)->autosize()
+                        ->placeholder('Topik pembahasan atau dokumen yang perlu dibawa')->columnSpanFull(),
+                ]),
         ];
     }
 
@@ -336,16 +345,9 @@ class Index extends Page implements HasForms
 
     public function openCreate(?string $date = null): void
     {
-        $this->form->fill($this->defaults($date && strtotime($date) ? $date : $this->defaultDay()));
+        $this->resetValidation();
+        $this->form->fill($this->defaults($date && $this->isCalendarDate($date) ? $date : $this->cursor));
         $this->dialogOpen = true;
-    }
-
-    /** New events start today when today is in view, else on the first visible day of the month. */
-    protected function defaultDay(): string
-    {
-        $cursor = Carbon::parse($this->cursor);
-
-        return today()->isSameMonth($cursor) ? today()->toDateString() : $cursor->startOfMonth()->toDateString();
     }
 
     public function save(CalendarService $service): void
@@ -369,8 +371,12 @@ class Index extends Page implements HasForms
     /* Record panel                                                        */
     /* ------------------------------------------------------------------ */
 
-    public function open(int $id): void
+    public function open(int $id, ?string $date = null): void
     {
+        if ($date && $this->isCalendarDate($date)) {
+            $this->cursor = $date;
+        }
+
         $this->selectedId = $id;
         $this->panelMode = 'view';
         $this->panelOpen = true;
@@ -394,6 +400,7 @@ class Index extends Page implements HasForms
             return;
         }
 
+        $this->resetValidation();
         $this->editForm->fill($this->fillFromEvent($event));
         $this->panelMode = 'edit';
     }
@@ -501,10 +508,8 @@ class Index extends Page implements HasForms
         ];
     }
 
-    protected function headerData(): array
+    protected function statusCounts(CarbonImmutable $from, CarbonImmutable $to): array
     {
-        ['from' => $from, 'to' => $to, 'cursor' => $cursor] = $this->window();
-
         // Counts for the status segments respect every filter except the status segment itself.
         $inRange = $this->applyFilters(
             CalendarEvent::query()->between($from->toMutable(), $to->toMutable())->where('status', '<>', CalendarEvent::STATUS_CANCELED),
@@ -514,17 +519,7 @@ class Index extends Page implements HasForms
         $late = $inRange->filter(fn ($e) => $e->status === CalendarEvent::STATUS_SCHEDULED && ($e->ends_at ?? $e->starts_at)->isPast())->count();
         $done = $inRange->where('status', CalendarEvent::STATUS_DONE)->count();
 
-        return [
-            'counts'     => ['all' => $inRange->count(), 'scheduled' => $inRange->count() - $done - $late, 'done' => $done, 'late' => $late],
-            'rangeLabel' => $this->mode === 'week'
-                ? $from->locale('id')->translatedFormat('d M') . ' – ' . $to->locale('id')->translatedFormat('d M Y')
-                : $cursor->locale('id')->translatedFormat('F Y'),
-            'isCurrent'  => $this->mode === 'week' ? $cursor->isSameWeek(today()) : $cursor->isSameMonth(today()),
-            'total'      => $inRange->count(),
-            'done'       => $done,
-            'late'       => $late,
-            'hasFilters' => $this->hasFilters(),
-        ];
+        return ['all' => $inRange->count(), 'scheduled' => $inRange->count() - $done - $late, 'done' => $done, 'late' => $late];
     }
 
     /** Search, kind, participant, "mine" and (optionally) the status segment. */
@@ -558,24 +553,42 @@ class Index extends Page implements HasForms
         ['from' => $from, 'to' => $to, 'cursor' => $cursor] = $this->window();
         $today = CarbonImmutable::today();
 
-        $events = $this->eventsBetween($from, $to);
-        $keyDates = $this->keyDatesBetween($from, $to);
+        $lookahead = $cursor->addDays(30);
+        $lastDate = $to->max($lookahead);
+        $events = $this->eventsBetween($from, $lastDate);
+        $matchingDeadlines = $this->keyDatesBetween($from, $lastDate);
+        $keyDates = $this->status === 'all' ? $matchingDeadlines : [];
+        $periodStart = $this->mode === 'week' ? $from : $cursor->startOfMonth();
+        $periodEnd = $this->mode === 'week' ? $to : $cursor->endOfMonth();
+        $counts = $this->statusCounts($periodStart, $periodEnd);
+        $sourceCounts = ['team' => 0, 'tax' => 0, 'project' => 0];
+        $eventIds = [];
 
         $days = [];
         for ($d = $from; $d->lte($to); $d = $d->addDay()) {
             $key = $d->toDateString();
-            $days[] = [
+            $days[$key] = [
                 'date'     => $key,
                 'day'      => $d->day,
                 'label'    => $d->locale('id')->translatedFormat('D, d M'),
                 'inMonth'  => $this->mode === 'week' || $d->isSameMonth($cursor),
                 'isToday'  => $d->isSameDay($today),
-                'isPast'   => $d->lt($today),
+                'fullLabel' => $d->locale('id')->translatedFormat('l, d F Y'),
                 'weekend'  => $d->isWeekend(),
                 'events'   => $events->get($key, collect()),
                 'keyDates' => $keyDates[$key] ?? [],
             ];
+            if ($days[$key]['inMonth']) {
+                $counts['all'] += count($matchingDeadlines[$key] ?? []);
+                foreach ($days[$key]['keyDates'] as $deadline) {
+                    $sourceCounts[$deadline['source']]++;
+                }
+                foreach ($days[$key]['events'] as $event) {
+                    $eventIds[$event->id] = true;
+                }
+            }
         }
+        $sourceCounts['team'] = count($eventIds);
 
         $selected = $this->selectedId
             ? CalendarEvent::with(['client:id,name', 'project:id,name', 'creator:id,name', 'participants:id,name,avatar_url', 'reminders'])->find($this->selectedId)
@@ -583,27 +596,58 @@ class Index extends Page implements HasForms
 
         return [
             'days'          => $days,
-            'monthLabel'    => $cursor->locale('id')->translatedFormat('F Y'),
-            'eventCount'    => $events->flatten(1)->unique('id')->count(),
+            'rangeLabel'    => $this->mode === 'week'
+                ? $from->locale('id')->translatedFormat('d M') . ' – ' . $to->locale('id')->translatedFormat('d M Y')
+                : $cursor->locale('id')->translatedFormat('F Y'),
+            'focusDate'     => $cursor->locale('id'),
+            'focusDay'      => $days[$cursor->toDateString()],
+            'upcomingDays' => $this->upcomingDays($cursor, $lookahead, $events, $keyDates),
+            'sourceCounts' => $sourceCounts,
             'selected'      => $selected,
             'canManage'     => $selected?->canBeManagedBy(auth()->user()) ?? false,
             'isParticipant' => $selected ? $selected->participants->contains('id', auth()->id()) : false,
             'history'       => $selected ? $this->history($selected) : collect(),
             'kindsMeta'     => CalendarEvent::KINDS,
             'hasFilters'    => $this->hasFilters(),
-            'counts'        => $this->headerData()['counts'],
+            'counts'        => $counts,
             'participants'  => $this->participantOptions(),
         ];
+    }
+
+    /** First four dates with a new agenda or deadline after the selected day. */
+    private function upcomingDays(CarbonImmutable $cursor, CarbonImmutable $end, Collection $events, array $keyDates): array
+    {
+        $upcoming = [];
+        for ($day = $cursor->addDay(); $day->lte($end) && count($upcoming) < 4; $day = $day->addDay()) {
+            $key = $day->toDateString();
+            $starts = $events->get($key, collect())->filter(fn ($event) => $event->starts_at->isSameDay($day));
+            $deadlines = $keyDates[$key] ?? [];
+            $count = $starts->count() + count($deadlines);
+            if ($count === 0) {
+                continue;
+            }
+            $first = $starts->first();
+            $deadline = $deadlines[0] ?? null;
+            $upcoming[] = [
+                'date' => $day->locale('id'),
+                'title' => $deadline['title'] ?? $first->title,
+                'meta' => $deadline['type'] ?? ($first->kindLabel() . ' · ' . $first->timeLabel()),
+                'tone' => $deadline['tone'] ?? $first->tone(),
+                'count' => $count,
+            ];
+        }
+
+        return $upcoming;
     }
 
     /** Events keyed by date (multi-day events appear on each day they span). */
     protected function eventsBetween(CarbonImmutable $from, CarbonImmutable $to): Collection
     {
         $query = CalendarEvent::query()
-            ->with(['client:id,name', 'participants:id,name'])
+            ->with(['client:id,name', 'project:id,name'])
             ->between($from->toMutable(), $to->toMutable())
             ->where('status', '<>', CalendarEvent::STATUS_CANCELED)
-            ->orderBy('all_day', 'desc')->orderBy('starts_at');
+            ->orderBy('all_day', 'desc')->orderBy('starts_at')->orderBy('id');
 
         $this->applyFilters($query);
 
@@ -619,24 +663,66 @@ class Index extends Page implements HasForms
         return collect($byDate)->map(fn ($list) => collect($list));
     }
 
-    /** Tax filing deadlines from the deadline service, keyed by date. */
+    /** Read-only deadlines shown alongside team agendas, keyed by date. */
     protected function keyDatesBetween(CarbonImmutable $from, CarbonImmutable $to): array
     {
+        if ($this->mine || $this->participant || ! in_array($this->kind, ['', 'deadline'], true)) {
+            return [];
+        }
+
         $service = app(TaxDeadlineService::class);
         $out = [];
 
         for ($m = $from->startOfMonth(); $m->lte($to); $m = $m->addMonth()) {
-            foreach ($service->deadlinesFor($m->toMutable()) as $deadline) {
+            foreach ($service->calendarDatesFor($m->toMutable()) as $deadline) {
                 $date = $deadline['date']->toDateString();
                 if ($date < $from->toDateString() || $date > $to->toDateString()) {
                     continue;
                 }
+                $title = $deadline['label'] . ' · masa ' . $deadline['period_label'];
+                if ($this->q !== '' && mb_stripos('Tenggat pajak ' . $title, $this->q) === false) {
+                    continue;
+                }
                 $out[$date][] = [
                     'label' => $deadline['short'],
-                    'title' => $deadline['label'] . ' · masa ' . $deadline['period_label'],
-                    'kind'  => $deadline['key'],
+                    'title' => $title,
+                    'kind' => $deadline['key'],
+                    'source' => 'tax',
+                    'type' => 'Tenggat pajak',
+                    'tone' => 'violet',
                 ];
             }
+        }
+
+        $user = auth()->user();
+        $projects = ProjectResource::getEloquentQuery()
+            ->whereBetween('due_date', [$from->toDateString(), $to->toDateString()])
+            ->whereHas('client', fn ($q) => $q->where('status', 'Active'))
+            ->where(fn ($query) => $query
+                ->whereHas('statusRecord', fn ($q) => $q->whereIn('category', [ProjectStatus::CATEGORY_NOT_STARTED, ProjectStatus::CATEGORY_ACTIVE]))
+                // Older projects can retain their original key after its status definition was removed.
+                ->orWhere(fn ($q) => $q->doesntHave('statusRecord')->whereIn('status', ['draft', 'analysis', 'in_progress', 'review'])))
+            ->with('client:id,name')
+            ->orderBy('due_date')->orderBy('name')->orderBy('id')
+            ->get(['id', 'client_id', 'name', 'due_date']);
+
+        foreach ($projects as $project) {
+            if (! PathPermission::allows($user, 'projects/' . $project->id) || ! ProjectResource::canView($project)) {
+                continue;
+            }
+            $clientName = $project->client->name;
+            if ($this->q !== '' && mb_stripos("Tenggat proyek {$project->name} {$clientName}", $this->q) === false) {
+                continue;
+            }
+            $out[$project->due_date->toDateString()][] = [
+                'label' => $project->name,
+                'title' => $project->name,
+                'source' => 'project',
+                'type' => 'Tenggat proyek',
+                'tone' => 'amber',
+                'client' => $clientName,
+                'url' => ProjectResource::getUrl('view', ['record' => $project]),
+            ];
         }
 
         return $out;

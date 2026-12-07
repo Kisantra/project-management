@@ -251,4 +251,54 @@ class HomeDashboardTest extends TestCase
         $this->get('/project-dashboard')->assertRedirect('/');
         $this->get('/dashboard-tax-report')->assertRedirect('/');
     }
+
+    public function test_activity_calendar_and_daily_details_agree_across_scopes_dates_and_pages(): void
+    {
+        $user = $this->user();
+        $other = $this->user();
+        $this->actingAs($user);
+        Carbon::setTestNow(Carbon::create(2032, 2, 29, 12));
+        $record = function (User $actor, string $date, string $description) {
+            DB::table('user_activities')->insert([
+                'user_id' => $actor->id, 'action' => 'project_updated', 'description' => $description,
+                'created_at' => $date, 'updated_at' => $date,
+            ]);
+        };
+        $record($user, '2031-02-28 23:59:59', 'Sebelum periode');
+        $record($user, '2031-03-01 00:00:00', 'Awal periode');
+        for ($i = 1; $i <= 7; $i++) {
+            $record($user, '2032-02-29 09:00:00', 'Pekerjaan ' . $i);
+        }
+        $record($other, '2032-02-29 10:00:00', 'Aktivitas rekan');
+        $record($user, '2032-03-01 00:00:00', 'Setelah periode');
+        $mine = HomeDashboard::for($user, HomeDashboard::SAYA);
+        $calendar = $mine->activityCalendar();
+        $days = collect($calendar['days'])->filter()->keyBy('date');
+        $this->assertCount(366, $days);
+        $this->assertSame(8, $calendar['total']);
+        $this->assertSame(2, $calendar['activeDays']);
+        $this->assertSame(7, $days['2032-02-29']['count']);
+        $this->assertSame(2, $days['2032-02-29']['level']);
+        $this->assertSame(0, $days['2032-02-28']['count']);
+        $this->assertSame(1, $days['2031-03-01']['count']);
+        $first = $mine->activityDay('2032-02-29', 1);
+        $this->assertSame(7, $first['total']);
+        $this->assertCount(6, $first['rows']);
+        $this->assertSame('Pekerjaan 7', $first['rows'][0]['text']);
+        $second = $mine->activityDay('2032-02-29', 2);
+        $this->assertSame(['Pekerjaan 1'], array_column($second['rows'], 'text'));
+        $this->assertSame([], $mine->activityDay('2032-02-28', 1)['rows']);
+
+        $office = HomeDashboard::for($user, HomeDashboard::KANTOR);
+        $officeDay = collect($office->activityCalendar()['days'])->filter()->firstWhere('date', '2032-02-29');
+        $this->assertSame(8, $officeDay['count']);
+        $this->assertSame('Aktivitas rekan', $office->activityDay('2032-02-29', 1)['rows'][0]['text']);
+        Livewire::withoutLazyLoading()->test(Section::class, ['section' => 'activity-calendar', 'scope' => 'saya'])
+            ->assertSee('Aktivitas saya')->call('activityDay', '2032-02-29', 2)->assertReturned($second)
+            ->call('activityDay', '2031-02-28')->assertHasErrors(['date']);
+        $this->actingAs($this->user());
+        Livewire::withoutLazyLoading()->test(Section::class, ['section' => 'activity-calendar', 'scope' => 'saya'])
+            ->assertSee('Belum ada aktivitas tercatat dalam periode ini.')
+            ->assertViewHas('data', fn ($data) => $data['total'] === 0 && $data['activeDays'] === 0);
+    }
 }

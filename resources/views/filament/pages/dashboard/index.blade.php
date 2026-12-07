@@ -29,6 +29,8 @@
             @endforeach
         </section>
 
+        @livewire(Section::class, ['section' => 'activity-calendar', 'scope' => $this->scope], key('activity-calendar-' . $this->scope))
+
         <div class="desk-layout" wire:loading.class="is-updating" wire:target="setScope">
             <div class="desk-analysis">
                 <div class="desk-analysis-nav">

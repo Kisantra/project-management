@@ -5,6 +5,7 @@ namespace App\Services\Dashboard;
 use App\Models\Project;
 use App\Models\ProjectStatus;
 use App\Models\User;
+use App\Models\UserActivity;
 use App\Services\TaxDeadlineService;
 use App\Support\Ui\Tone;
 use Closure;
@@ -696,12 +697,16 @@ class HomeDashboard
         return $date->isToday() ? 'Hari ini' : ($date->isTomorrow() ? 'Besok' : $short[$date->dayOfWeek] . ' ' . $date->day . ' ' . $this->tax->monthShort($date));
     }
 
+    private function activityQuery(): Builder
+    {
+        return UserActivity::query()->when($this->isMine(), fn ($q) => $q->forUser($this->user->id));
+    }
+
     /** Latest activity: everyone's in "kantor", the user's own in "saya". */
     public function activity(int $limit = 8): array
     {
-        return \App\Models\UserActivity::query()
+        return $this->activityQuery()
             ->with('user:id,name')
-            ->when($this->isMine(), fn ($q) => $q->where('user_id', $this->user->id))
             ->latest()
             ->limit($limit)
             ->get()
@@ -711,6 +716,80 @@ class HomeDashboard
                 'when' => $a->created_at?->locale('id')->diffForHumans(short: true),
             ])
             ->all();
+    }
+
+    private function activityPeriod(): array
+    {
+        $end = Carbon::today();
+
+        return [$end->copy()->subYearNoOverflow()->addDay(), $end];
+    }
+
+    /** One count per calendar date. The blank cells only align the first and last weeks. */
+    public function activityCalendar(): array
+    {
+        [$from, $to] = $this->activityPeriod();
+        $counts = $this->activityQuery()
+            ->where('created_at', '>=', $from)->where('created_at', '<', $to->copy()->addDay())
+            ->selectRaw('DATE(created_at) AS day, COUNT(*) AS total')->groupByRaw('DATE(created_at)')
+            ->pluck('total', 'day');
+
+        $days = [];
+        $months = [];
+        $first = $from->copy()->startOfWeek(Carbon::MONDAY);
+        $last = $to->copy()->endOfWeek(Carbon::SUNDAY)->startOfDay();
+        for ($day = $first->copy(), $index = 0; $day->lte($last); $day->addDay(), $index++) {
+            if ($day->lt($from) || $day->gt($to)) {
+                $days[] = null;
+                continue;
+            }
+            $date = $day->toDateString();
+            $count = (int) $counts->get($date, 0);
+            $days[] = [
+                'date' => $date, 'label' => $day->locale('id')->translatedFormat('l, j F Y'),
+                'count' => $count, 'level' => match (true) {
+                    $count === 0 => 0, $count <= 3 => 1, $count <= 9 => 2, $count <= 24 => 3, default => 4,
+                },
+            ];
+            if ($day->day === 1 || $day->equalTo($from)) {
+                $column = intdiv($index, 7) + 1;
+                // Keep labels legible when the range starts in the last days of a month.
+                if ($months && $column - array_key_last($months) < 2) {
+                    array_pop($months);
+                }
+                $months[$column] = $this->tax->monthShort($day);
+            }
+        }
+
+        return [
+            'days' => $days, 'months' => $months, 'weeks' => intdiv(count($days), 7),
+            'total' => (int) $counts->sum(), 'activeDays' => $counts->count(), 'today' => $to->toDateString(),
+            'range' => $from->locale('id')->translatedFormat('j M Y') . ' – ' . $to->locale('id')->translatedFormat('j M Y'),
+        ];
+    }
+
+    /** Fetch only the selected day's visible page. The scope comes from the dashboard. */
+    public function activityDay(string $date, int $page): array
+    {
+        [$from, $to] = $this->activityPeriod();
+        validator(compact('date', 'page'), [
+            'date' => ['required', 'date_format:Y-m-d', 'after_or_equal:' . $from->toDateString(), 'before_or_equal:' . $to->toDateString()],
+            'page' => ['integer', 'min:1'],
+        ])->validate();
+
+        $start = Carbon::parse($date)->startOfDay();
+        $query = $this->activityQuery()->where('created_at', '>=', $start)->where('created_at', '<', $start->copy()->addDay());
+        $total = $query->count();
+        $size = 6;
+        $lastPage = max(1, (int) ceil($total / $size));
+        $page = min($page, $lastPage);
+        $rows = $query->with('user:id,name')->orderByDesc('created_at')->orderByDesc('id')->forPage($page, $size)
+            ->get(['id', 'user_id', 'created_at', 'description'])->map(fn ($record) => [
+                'id' => $record->id, 'time' => $record->created_at->format('H.i'),
+                'user' => $record->user?->name ?? 'Sistem', 'text' => $record->description,
+            ])->all();
+
+        return ['total' => $total, 'page' => $page, 'lastPage' => $lastPage, 'rows' => $rows];
     }
 
     /** Admin resource index URLs (lazy sections render in a Livewire request with no current panel). */

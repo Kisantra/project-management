@@ -43,6 +43,12 @@ log "Membersihkan cache lama (tanpa mem-boot Laravel)"
 # tahap "Menyiapkan cache produksi" di bawah, setelah vendor bersih.
 rm -f bootstrap/cache/*.php
 
+
+log "Migrasi"
+# public/build ada di .gitignore, jadi aset WAJIB dibangun di server.
+# Tanpa langkah ini, seluruh token CSS dashboard hilang dan tampilannya rusak.
+php artisan migrate
+
 log "Memasang dependensi PHP"
 composer install --no-dev --optimize-autoloader --no-interaction --prefer-dist
 

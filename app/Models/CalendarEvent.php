@@ -29,6 +29,12 @@ class CalendarEvent extends Model
         self::KIND_APPOINTMENT  => ['label' => 'Janji temu',       'tone' => 'cyan'],
         self::KIND_DATA_REQUEST => ['label' => 'Permintaan data',  'tone' => 'amber'],
         self::KIND_REMINDER     => ['label' => 'Pengingat',        'tone' => 'violet'],
+        'meeting'               => ['label' => 'Rapat',           'tone' => 'cyan'],
+        'visit'                 => ['label' => 'Kunjungan',       'tone' => 'amber'],
+        'hearing'               => ['label' => 'Sidang',          'tone' => 'violet'],
+        'review'                => ['label' => 'Review',          'tone' => 'green'],
+        'training'              => ['label' => 'Pelatihan',       'tone' => 'slate'],
+        'deadline'              => ['label' => 'Tenggat',         'tone' => 'red'],
         self::KIND_OTHER        => ['label' => 'Acara lain',       'tone' => 'slate'],
     ];
 

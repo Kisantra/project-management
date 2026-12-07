@@ -9,6 +9,7 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Database\QueryException;
 use Livewire\Attributes\Lazy;
 use Livewire\Attributes\Locked;
+use Livewire\Attributes\Renderless;
 use Livewire\Component;
 
 /**
@@ -30,6 +31,7 @@ class Section extends Component
         'ppn' => ['ppnPosition', 'tax'],
         'clients' => ['topClients', 'tax'],
         'activity' => ['activity', 'all'],
+        'activity-calendar' => ['activityCalendar', 'all'],
     ];
 
     #[Locked]
@@ -52,6 +54,21 @@ class Section extends Component
     public function placeholder(): View
     {
         return view('livewire.dashboard.home.placeholder', ['section' => $this->section]);
+    }
+
+    #[Renderless]
+    public function activityDay(string $date, int $page = 1): ?array
+    {
+        $user = auth()->user();
+        abort_unless($user && $this->section === 'activity-calendar' && self::allowed($this->section, $this->scope, $user), 403);
+
+        try {
+            return HomeDashboard::for($user, $this->scope)->activityDay($date, $page);
+        } catch (QueryException $exception) {
+            report($exception);
+
+            return null;
+        }
     }
 
     public function render(): View

@@ -22,6 +22,20 @@ use DOMDocument;
 
 final class PaperSections
 {
+    private const MONEY = [
+        'amount', 'amount_a', 'amount_b', 'total_a', 'total_b', 'correction', 'difference', 'remaining', 'net',
+        'base_amount', 'tax_amount', 'reported_base', 'reported_tax', 'creditable_amount', 'permanent_difference', 'temporary_difference',
+        'disputed', 'accepted', 'denied', 'disputed_amount', 'accepted_amount', 'denied_amount', 'potential_principal',
+        'potential_penalty', 'exposure', 'principal', 'interest', 'total', 'inflow', 'non_revenue', 'turnover', 'revenue',
+    ];
+
+    private const COUNTS = [
+        'number', 'revision', 'revision_number', 'pages', 'documents', 'uncovered', 'count', 'doc_count', 'compared', 'open', 'different',
+        'complete', 'days_left', 'required_open', 'pending', 'mismatch', 'missing', 'assessed', 'finished', 'assessed_risks', 'risk_count', 'months',
+    ];
+
+    private const DATES = ['as_of_date', 'requested_at', 'due_date', 'kpp_due_date', 'received_at', 'letter_date', 'done_on', 'basis_date', 'start_date', 'assumed_end_date'];
+
     private array $sections = [];
 
     public function __construct(private WorkingPaper $paper, private ?WorkingPaperRevision $revision) {}
@@ -329,6 +343,27 @@ final class PaperSections
         $amounts = ['potential_principal' => 'Potensi pokok', 'potential_penalty' => 'Potensi sanksi', 'exposure' => 'Eksposur'];
         $this->details('Eksposur proyek', $amounts + ['assessed_risks' => 'Risiko dinilai', 'risk_count' => 'Jumlah risiko'], $d['totals'] ?? []);
         $this->table('Risiko per isu', ['title' => 'Isu', 'number' => 'Poin terkait'] + $amounts + ['survival_chance' => 'Peluang bertahan', 'recommendation' => 'Rekomendasi'], $d['items'] ?? []);
+    }
+
+    public static function valueType(string $type, int|string $key): string
+    {
+        if (is_int($key)) {
+            return 'text'; // Free-form supporting tables can contain invoice numbers or mixed units.
+        }
+        if ($type === 'inventory_test' && (str_ends_with($key, '_qty') || $key === 'difference')) {
+            return 'quantity';
+        }
+        if (in_array($key, self::MONEY, true) || ($type === 'coretax' && str_starts_with($key, 'selisih_'))) {
+            return 'money';
+        }
+
+        return match (true) {
+            in_array($key, self::COUNTS, true) => 'count',
+            in_array($key, self::DATES, true) => 'date',
+            $key === 'acted_at' => 'datetime',
+            in_array($key, ['rate', 'monthly_rate', 'percent'], true) => 'percent',
+            default => 'text',
+        };
     }
 
     public static function displayValue(string|int $key, mixed $value): mixed

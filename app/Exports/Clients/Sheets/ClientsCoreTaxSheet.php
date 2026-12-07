@@ -19,6 +19,7 @@ class ClientsCoreTaxSheet implements FromCollection, WithHeadings, WithMapping, 
     protected $filters;
 
     protected $selectedIds;
+    private int $rowNumber = 0;
 
     public function __construct($filters = [], $selectedIds = null)
     {
@@ -30,11 +31,11 @@ class ClientsCoreTaxSheet implements FromCollection, WithHeadings, WithMapping, 
     {
         $query = Client::with(['pic']);
         
-        if ($this->selectedIds !== null && !empty($this->selectedIds)) {
+        if ($this->selectedIds !== null) {
             $query->whereIn('id', $this->selectedIds);
         }
         
-        return $query->orderBy('name')->get();
+        return $query->orderBy('name')->orderBy('id')->get();
     }
 
     public function headings(): array
@@ -53,9 +54,6 @@ class ClientsCoreTaxSheet implements FromCollection, WithHeadings, WithMapping, 
 
     public function map($client): array
     {
-        static $counter = 0;
-        $counter++;
-
         $status = 'Not Configured';
         $completeness = '0%';
         $notes = [];
@@ -75,7 +73,7 @@ class ClientsCoreTaxSheet implements FromCollection, WithHeadings, WithMapping, 
         }
 
         return [
-            $counter,
+            ++$this->rowNumber,
             $client->name,
             $client->core_tax_user_id ?: 'Not Set',
             $client->core_tax_password ? 'Configured' : 'Not Set',

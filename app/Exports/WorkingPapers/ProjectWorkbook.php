@@ -3,8 +3,6 @@
 namespace App\Exports\WorkingPapers;
 
 use App\Models\Project;
-use App\Models\WorkingPaper;
-use Illuminate\Support\Facades\DB;
 use Maatwebsite\Excel\Concerns\WithDefaultStyles;
 use Maatwebsite\Excel\Concerns\WithMultipleSheets;
 use PhpOffice\PhpSpreadsheet\Style\Style;
@@ -15,24 +13,9 @@ final class ProjectWorkbook implements WithMultipleSheets, WithDefaultStyles
 
     public static function forProject(Project $project): self
     {
-        return DB::transaction(function () use ($project) {
-            $project->loadMissing('client:id,name');
-            $papers = $project->workingPapers()->where('is_listed', true)
-                ->with(['preparer:id,name', 'revisions' => fn ($q) => $q->select('id', 'working_paper_id', 'revision_number', 'submitted_at'),
-                    'revisions.reviews.reviewer:id,name'])->get();
-            $sheets = [];
-            foreach (WorkingPaper::inWorkspaceOrder($papers) as $code => $paper) {
-                $paper->setRelation('project', $project);
-                $revision = $paper->visibleRevision(null);
-                $data = $revision?->snapshot ?? $paper->liveContents();
-                $sections = (new PaperSections($paper, $revision))->build($code, $data);
-                $sheets[] = new WorkbookSheet(WorkingPaper::SHEETS[$code], $project->name, $data['header']['client'] ?? $project->client?->name,
-                    $data['header']['tax_year'] ?? $paper->tax_year, WorkingPaper::STATUSES[$paper->status],
-                    $paper->revision_number, $paper->preparer?->name, $sections);
-            }
+        $sheets = array_map(fn ($sheet) => new WorkbookSheet(...$sheet), ProjectPaperExport::sheets($project));
 
-            return new self($sheets);
-        });
+        return new self(array_values($sheets));
     }
 
     public function defaultStyles(Style $defaultStyle): array

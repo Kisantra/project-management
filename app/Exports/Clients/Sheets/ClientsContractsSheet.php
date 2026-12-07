@@ -19,6 +19,7 @@ class ClientsContractsSheet implements FromCollection, WithHeadings, WithMapping
     protected $filters;
 
     protected $selectedIds;
+    private int $rowNumber = 0;
 
     public function __construct($filters = [], $selectedIds = null)
     {
@@ -30,11 +31,11 @@ class ClientsContractsSheet implements FromCollection, WithHeadings, WithMapping
     {
         $query = Client::with(['pic']);
         
-        if ($this->selectedIds !== null && !empty($this->selectedIds)) {
+        if ($this->selectedIds !== null) {
             $query->whereIn('id', $this->selectedIds);
         }
         
-        return $query->orderBy('name')->get();
+        return $query->orderBy('name')->orderBy('id')->get();
     }
 
     public function headings(): array
@@ -54,9 +55,6 @@ class ClientsContractsSheet implements FromCollection, WithHeadings, WithMapping
 
     public function map($client): array
     {
-        static $counter = 0;
-        $counter++;
-
         $activeContracts = 0;
         if ($client->ppn_contract) $activeContracts++;
         if ($client->pph_contract) $activeContracts++;
@@ -68,7 +66,7 @@ class ClientsContractsSheet implements FromCollection, WithHeadings, WithMapping
         }
 
         return [
-            $counter,
+            ++$this->rowNumber,
             $client->name,
             $client->pkp_status ?: 'Non-PKP',
             $client->ppn_contract ? 'Active' : 'Inactive',

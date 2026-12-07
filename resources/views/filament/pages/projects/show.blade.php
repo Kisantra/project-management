@@ -293,46 +293,6 @@
                 </a>
             @endif
 
-            <button type="button" x-show="tab !== 'ringkasan'" x-cloak class="pd-meta-item" x-on:click="tab = 'tim'" title="Lihat tim proyek">
-                <span class="pd-k">PIC</span>
-                @if ($record->pic)
-                    <span class="pd-av">@include('livewire.projects.partials.avatar', ['user' => $record->pic])</span>{{ $record->pic->name }}
-                @else
-                    <span class="pd-k">Belum ditentukan</span>
-                @endif
-            </button>
-
-            <button type="button" x-show="tab !== 'ringkasan'" x-cloak class="pd-meta-item" x-on:click="tab = 'tim'" title="Lihat tim proyek">
-                <span class="pd-k">Tim</span>
-                @if ($members->isNotEmpty())
-                    <span class="pd-avs">
-                        @foreach ($members->take(4) as $member)
-                            <span class="pd-av" title="{{ $member->name }}">@include('livewire.projects.partials.avatar', ['user' => $member])</span>
-                        @endforeach
-                        @if ($members->count() > 4)
-                            <span class="pd-av pd-av-more">+{{ $members->count() - 4 }}</span>
-                        @endif
-                    </span>
-                @else
-                    <span class="pd-k">Belum ada</span>
-                @endif
-            </button>
-
-            @if ($record->due_date)
-                <span class="pd-meta-item" x-show="tab !== 'ringkasan'" x-cloak>
-                    <x-heroicon-m-calendar class="pd-ic" />{{ $record->due_date->translatedFormat('d M Y') }}
-                    @if ($dueText)
-                        <b class="pd-due pd-due-{{ $dueTone }}">{{ $dueText }}</b>
-                    @endif
-                </span>
-            @endif
-
-            @if ($record->sop)
-                <span class="pd-meta-item" x-show="tab !== 'ringkasan'" x-cloak title="Tahapan proyek ini mengikuti SOP {{ $record->sop->name }}">
-                    <x-heroicon-m-square-3-stack-3d class="pd-ic" />{{ $record->sop->name }}
-                </span>
-            @endif
-
             @if ($record->parentProject)
                 <a href="{{ \App\Filament\Resources\ProjectResource::getUrl('view', ['record' => $record->parentProject]) }}"
                    wire:navigate class="pd-meta-item pd-link-quiet">
@@ -348,30 +308,6 @@
                 <div>
                     <p class="pd-lock-title">Proyek terkunci</p>
                     <p>Klien "{{ $record->client->name }}" berstatus tidak aktif. Tidak ada perubahan yang bisa dilakukan sampai klien diaktifkan kembali.</p>
-                </div>
-            </div>
-        @endif
-
-        {{-- ============ PROGRESS: one bar split by what is actually done ============ --}}
-        @if ($tot['items'] > 0)
-            <div class="pd-progress" x-show="tab !== 'ringkasan'" x-cloak>
-                <span class="pd-progress-num"><b>{{ $tot['done'] }}</b>/{{ $tot['items'] }} selesai</span>
-                <div class="pd-pbar" role="img"
-                     aria-label="{{ $tot['docsDone'] }} dokumen disetujui, {{ $tot['tasksDone'] }} tugas selesai, {{ $tot['review'] }} menunggu review, {{ $tot['open'] }} terbuka">
-                    <i class="is-doc" style="flex: {{ $tot['docsDone'] }}"></i>
-                    <i class="is-task" style="flex: {{ $tot['tasksDone'] }}"></i>
-                    <i class="is-review" style="flex: {{ $tot['review'] }}"></i>
-                    <i class="is-open" style="flex: {{ $tot['open'] }}"></i>
-                </div>
-                <div class="pd-legend" aria-hidden="true">
-                    <span><i class="is-doc"></i>{{ $tot['docsDone'] }} dokumen disetujui</span>
-                    @if ($tot['tasks'] > 0)
-                        <span><i class="is-task"></i>{{ $tot['tasksDone'] }} tugas selesai</span>
-                    @endif
-                    @if ($tot['review'] > 0)
-                        <span><i class="is-review"></i>{{ $tot['review'] }} menunggu review</span>
-                    @endif
-                    <span><i class="is-open"></i>{{ $tot['open'] }} terbuka</span>
                 </div>
             </div>
         @endif
@@ -913,9 +849,7 @@
         /* Meta line, pulled up under the Filament page heading */
         .pd-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin-top: -14px; font-size: 13px; color: var(--pd-muted); }
         .pd-meta-item { display: inline-flex; align-items: center; gap: 7px; min-width: 0; padding: 0; border: 0; background: none; font: inherit; color: inherit; }
-        button.pd-meta-item { cursor: pointer; }
-        button.pd-meta-item:hover { color: var(--pd-ink); }
-        
+
         .pd-k { color: var(--pd-subtle); }
         .pd-link { color: var(--pd-accent); font-weight: 600; }
         .pd-link .pd-ic { color: currentColor; opacity: .8; }
@@ -970,15 +904,8 @@
         .pd-av { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; flex-shrink: 0; overflow: hidden; border-radius: 50%; font-size: 9.5px; font-weight: 700; color: #fff; background: rgb(var(--primary-600)); }
         .pd-av img { display: block; width: 100%; height: 100%; object-fit: cover; }
         .pd-av .cu-avatar-inner { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; }
-        .pd-avs { display: inline-flex; }
-        .pd-avs .pd-av { box-shadow: 0 0 0 2px var(--pd-page); }
-        .pd-avs .pd-av + .pd-av { margin-left: -6px; }
-        .pd-av-more { color: var(--pd-muted); background: var(--pd-hover); }
 
         /* Progress */
-        .pd-progress { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
-        .pd-progress-num { font-size: 13px; color: var(--pd-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
-        .pd-progress-num b { font-weight: 700; color: var(--pd-ink); }
         .pd-pbar { display: flex; flex: 1 1 280px; gap: 2px; height: 8px; }
         .pd-pbar i { display: block; height: 100%; min-width: 0; border-radius: 2px; }
         .pd-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12.5px; color: var(--pd-muted); white-space: nowrap; }
@@ -1217,7 +1144,6 @@
         .pd-empty-ic { width: 32px; height: 32px; margin: 0 auto 10px; color: var(--pd-subtle); }
         .pd-empty-title { margin-bottom: 4px; font-weight: 650; color: var(--pd-ink); }
         /* Due-date countdown */
-        .pd-due { font-weight: 600; }
         .pd-due-bad { color: var(--pd-bad); }
         .pd-due-warn { color: var(--pd-warn); }
         .pd-due-none { color: var(--pd-muted); font-weight: 500; }

@@ -53,12 +53,21 @@
             </button>
         @endif
         @if ($listedSheets)
-            <a class="wp-workbook-export" href="{{ route('projects.working-papers.export', $project) }}" download
-                title="Unduh {{ count($listedSheets) }} lembar proyek dalam satu file Excel">
-                <x-heroicon-o-arrow-down-tray aria-hidden="true"/>Ekspor Excel
-            </a>
+            <x-filament::dropdown placement="bottom-end" class="wp-export-menu">
+                <x-slot name="trigger">
+                    <button class="wp-workbook-export" type="button" aria-haspopup="true"><x-heroicon-o-arrow-down-tray aria-hidden="true"/>Ekspor<x-heroicon-m-chevron-down aria-hidden="true"/></button>
+                </x-slot>
+                <x-filament::dropdown.list>
+                    <x-filament::dropdown.list.item icon="heroicon-o-document-text" :data-modal-id="'wp-pdf-'.$this->getId()"
+                        x-on:click="close($event); $dispatch('open-modal', { id: $el.dataset.modalId })">Ekspor PDF</x-filament::dropdown.list.item>
+                    <x-filament::dropdown.list.item icon="heroicon-o-table-cells" tag="a" :href="route('projects.working-papers.export', $project)" download x-on:click="close($event)">Ekspor Excel</x-filament::dropdown.list.item>
+                </x-filament::dropdown.list>
+            </x-filament::dropdown>
         @endif
     </nav>
+    @if ($listedSheets)
+        @include('livewire.projects.components.working-paper-pdf-picker')
+    @endif
     @php
         $guideId = 'working-paper-guide-'.$this->getId();
         $purpose = trans('kisantra::working-papers.'.$sheet.'.summary', [], 'id');

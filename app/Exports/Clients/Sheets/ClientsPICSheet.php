@@ -19,6 +19,7 @@ class ClientsPICSheet implements FromCollection, WithHeadings, WithMapping, With
     protected $filters;
 
     protected $selectedIds;
+    private int $rowNumber = 0;
 
     public function __construct($filters = [], $selectedIds = null)
     {
@@ -30,11 +31,11 @@ class ClientsPICSheet implements FromCollection, WithHeadings, WithMapping, With
     {
         $query = Client::with(['pic']);
         
-        if ($this->selectedIds !== null && !empty($this->selectedIds)) {
+        if ($this->selectedIds !== null) {
             $query->whereIn('id', $this->selectedIds);
         }
         
-        return $query->orderBy('name')->get();
+        return $query->orderBy('name')->orderBy('id')->get();
     }
 
     public function headings(): array
@@ -55,11 +56,8 @@ class ClientsPICSheet implements FromCollection, WithHeadings, WithMapping, With
 
     public function map($client): array
     {
-        static $counter = 0;
-        $counter++;
-
         return [
-            $counter,
+            ++$this->rowNumber,
             $client->name,
             $client->pic?->name ?: 'No PIC Assigned',
             $client->pic?->nik ?: '-',

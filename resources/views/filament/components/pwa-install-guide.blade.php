@@ -1,11 +1,11 @@
 <x-filament::modal id="pwa-install-guide" aria-labelledby="kis-install-heading" width="md">
     <x-slot name="header">
         <div class="kis-install-heading">
-            <img src="{{ asset('images/icons/icon-192x192.png') }}" width="48" height="48" alt=""
-                 x-bind:src="document.querySelector('link[rel=apple-touch-icon]')?.href || $el.src">
+            <img src="{{ asset('images/pwa/project-blue/icon-192.png') }}" width="48" height="48" alt=""
+                 x-bind:src="document.querySelector($store.pwaInstall.platform === 'ios' ? 'link[rel=apple-touch-icon]' : '#kis-pwa-icon')?.href || $el.src">
             <div>
-                <h2 id="kis-install-heading">Pasang Kisantra di ponsel</h2>
-                <p>Buka Kisantra langsung dari layar utama.</p>
+                <h2 id="kis-install-heading">Pasang Project di ponsel</h2>
+                <p>Buka langsung dari layar utama.</p>
             </div>
         </div>
     </x-slot>
@@ -22,7 +22,7 @@
         </fieldset>
         <ol x-show="$store.pwaInstall.platform === 'android'" class="kis-install-steps" aria-label="Langkah di Android">
             <li>
-                <strong>Buka Kisantra di Chrome</strong>
+                <strong>Buka Project di Chrome</strong>
                 <p>Di ponsel, ketuk menu tiga titik di kanan atas Chrome.</p>
             </li>
             <li>
@@ -32,7 +32,7 @@
         </ol>
         <ol x-cloak x-show="$store.pwaInstall.platform === 'ios'" class="kis-install-steps" aria-label="Langkah di iPhone dan iPad">
             <li>
-                <strong>Buka Kisantra di Safari</strong>
+                <strong>Buka Project di Safari</strong>
                 <p>Ketuk ikon <b>Bagikan</b> (kotak dengan panah ke atas). Pada sebagian tampilan, ikon ini ada di menu tiga titik.</p>
             </li>
             <li>

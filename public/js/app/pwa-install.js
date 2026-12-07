@@ -21,7 +21,7 @@
         if (store()) Object.assign(store(), {
             installed: true,
             canPrompt: false,
-            message: 'Kisantra sudah terpasang. Buka dari ikon di layar utama.',
+            message: 'Project sudah terpasang. Buka dari ikon di layar utama.',
         })
     }
 

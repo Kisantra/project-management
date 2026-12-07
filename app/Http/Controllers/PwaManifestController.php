@@ -8,24 +8,32 @@ use TomatoPHP\FilamentPWA\Services\ManifestService;
 
 class PwaManifestController extends PWAController
 {
-    public static function installIcon(array $icon): array
+    public static function uploadedIcon(array $icon): bool
     {
-        if (str_starts_with($icon['src'], '/storage/') && ! is_file(public_path($icon['src']))) {
-            $icon['src'] = '/images/icons/icon-'.$icon['sizes'].'.png';
-            $icon['type'] = 'image/png';
-        }
-
-        return $icon;
+        return str_starts_with($icon['src'], '/storage/') && is_file(public_path($icon['src']));
     }
 
     public function index(): JsonResponse
     {
         $manifest = ManifestService::generate();
-        $manifest['icons'] = array_map(self::installIcon(...), $manifest['icons']);
+        $icons = [];
+        foreach ($manifest['icons'] as $icon) {
+            if (self::uploadedIcon($icon)) {
+                $icons[] = $icon;
+                continue;
+            }
+
+            $size = (int) $icon['sizes'];
+            if (in_array($size, [192, 512], true)) {
+                $icons[] = ['src' => "/images/pwa/project-blue/icon-{$size}.png", 'sizes' => $icon['sizes'], 'type' => 'image/png', 'purpose' => 'any'];
+                $icons[] = ['src' => "/images/pwa/project-blue/icon-maskable-{$size}.png", 'sizes' => $icon['sizes'], 'type' => 'image/png', 'purpose' => 'maskable'];
+            }
+        }
+        $manifest['icons'] = $icons;
         $manifest['scope'] = '/';
         foreach (['name', 'short_name'] as $field) {
-            $manifest[$field] = in_array(trim($manifest[$field]), ['TomatoPHP', 'Tomato', ''], true)
-                ? 'Kisantra' : trim($manifest[$field]);
+            $name = trim((string) $manifest[$field]);
+            $manifest[$field] = in_array($name, ['TomatoPHP', 'Tomato', ''], true) ? 'Project' : $name;
         }
 
         return response()->json($manifest)->header('Content-Type', 'application/manifest+json');

@@ -52,6 +52,11 @@ php artisan migrate
 log "Memasang dependensi PHP"
 composer install --no-dev --optimize-autoloader --no-interaction --prefer-dist
 
+if [[ -f public/vendor/livewire/manifest.json ]]; then
+    log "Menyinkronkan aset Livewire terpublikasi"
+    php artisan livewire:publish --assets
+fi
+
 log "Menyiapkan kunci notifikasi perangkat"
 php artisan webpush:keys
 

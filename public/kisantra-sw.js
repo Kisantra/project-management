@@ -11,7 +11,7 @@ self.addEventListener('activate', event => {
 self.addEventListener('fetch', event => {
     if (event.request.mode !== 'navigate' || event.request.method !== 'GET') return
     event.respondWith(fetch(event.request).catch(() => new Response(
-        '<!doctype html><html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Kisantra · Offline</title><main style="max-width:32rem;margin:18vh auto;padding:1.5rem;font:1rem/1.6 system-ui"><h1>Koneksi terputus</h1><p>Sambungkan perangkat ke internet untuk membuka Kisantra.</p><a href="">Coba lagi</a></main></html>',
+        '<!doctype html><html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Project · Offline</title><main style="max-width:32rem;margin:18vh auto;padding:1.5rem;font:1rem/1.6 system-ui"><h1>Koneksi terputus</h1><p>Sambungkan perangkat ke internet untuk membuka Project.</p><a href="">Coba lagi</a></main></html>',
         { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } }
     )))
 })
@@ -23,9 +23,9 @@ function isNotificationTarget(path) {
 self.addEventListener('push', event => {
     const message = event.data?.json()
     if (!message || !isNotificationTarget(message.url)) return
-    event.waitUntil(self.registration.showNotification('Kisantra', {
+    event.waitUntil(self.registration.showNotification('Project', {
         body: message.body, tag: message.tag, data: { url: message.url },
-        icon: '/images/icons/icon-192x192.png',
+        icon: '/images/pwa/project-blue/icon-192.png',
     }))
 })
 

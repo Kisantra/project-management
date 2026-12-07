@@ -44,7 +44,7 @@
             <h3 class="pd-h">Perbandingan dengan laporan keuangan</h3>
             <div class="wp-eq-actions">
                 @if (!$revision && $comparison['source_id'])
-                    <a class="wp-edit-link" href="{{ route('filament.admin.resources.projects.view', ['record' => $project, 'lembar' => 'K']).'#kertas-kerja' }}">Buka K-1<x-heroicon-m-arrow-up-right class="pd-ic"/></a>
+                    <a class="wp-edit-link" href="?lembar=K#kertas-kerja">Buka K-1<x-heroicon-m-arrow-up-right class="pd-ic"/></a>
                 @endif
                 @if ($editable && $comparison['has_positions'])
                     <x-filament::button size="sm" color="gray" icon="heroicon-o-adjustments-horizontal" wire:click="editCashTest('reference')">{{ $comparison['label'] ? 'Ubah pos' : 'Pilih pos' }}</x-filament::button>

@@ -15,7 +15,7 @@
         <div><dt>Eksposur pokok dan sanksi</dt><dd>{{ $formatTotal($summary['exposure']) }}</dd>
             <small>{{ $sources['risk'] ? $sources['risk']['index_code'].' · '.$summary['assessed_risks'].' dari '.$summary['risk_count'].' risiko terhitung' : 'Menunggu lembar X-1' }}</small>
             @if (!$revision && ($sources['risk']['index_code'] ?? null) === 'X-1')
-                <a class="wp-edit-link" href="{{ route('filament.admin.resources.projects.view', ['record' => $project, 'lembar' => 'X']).'#kertas-kerja' }}">Buka X-1<x-heroicon-m-arrow-up-right class="pd-ic"/></a>
+                <a class="wp-edit-link" href="?lembar=X#kertas-kerja">Buka X-1<x-heroicon-m-arrow-up-right class="pd-ic"/></a>
             @endif
         </div>
     </dl>
@@ -26,7 +26,7 @@
             <div class="wp-eq-actions">
                 @foreach (['A' => $caseSource, 'T' => $sources['response']['index_code'] ?? null] as $code => $index)
                     @if ($index === $code.'-1')
-                        <a class="wp-edit-link" href="{{ route('filament.admin.resources.projects.view', ['record' => $project, 'lembar' => $code]).'#kertas-kerja' }}">Buka {{ $index }}<x-heroicon-m-arrow-up-right class="pd-ic"/></a>
+                        <a class="wp-edit-link" href="?lembar={{ $code }}#kertas-kerja">Buka {{ $index }}<x-heroicon-m-arrow-up-right class="pd-ic"/></a>
                     @endif
                 @endforeach
             </div>

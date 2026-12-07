@@ -40,7 +40,7 @@
                     @foreach ($listedSheets as $code)
                         @php $definition = \App\Models\WorkingPaper::SHEETS[$code]; @endphp
                         <a data-code="{{ $code }}" wire:key="sheet-link-{{ $code }}" :class="{ 'is-pending': busy && destination === @js($code) }"
-                            href="{{ route('filament.admin.resources.projects.view', ['record' => $project, 'lembar' => $code]).'#kertas-kerja' }}"
+                            href="?lembar={{ $code }}#kertas-kerja"
                             @if ($sheet === $code) aria-current="page" @endif><b>{{ $definition['index'] }}</b>{{ $definition['label'] }}</a>
                     @endforeach
                 </div>

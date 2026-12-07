@@ -2,10 +2,21 @@
 
 namespace Tests\Feature\Ui;
 
+use Filament\Support\Facades\FilamentAsset;
 use Tests\TestCase;
 
 class KisComponentsTest extends TestCase
 {
+    public function test_ui_script_url_tracks_the_contents_of_the_published_bundle(): void
+    {
+        $source = resource_path('js/kis-ui.js');
+        $published = public_path('js/app/kis-ui.js');
+        $this->assertFileEquals($source, $published);
+
+        $version = substr(hash_file('sha256', $published), 0, 16);
+        $this->assertSame(asset('js/app/kis-ui.js').'?v='.$version, FilamentAsset::getScriptSrc('kis-ui'));
+    }
+
     public function test_badge_renders_tone_dot_and_falls_back_to_neutral(): void
     {
         $this->blade('<x-kis.badge tone="red" dot>Kurang Bayar</x-kis.badge>')

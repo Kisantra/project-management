@@ -87,7 +87,17 @@ class AppServiceProvider extends ServiceProvider
             // Alpine data for the <x-kis.*> components (DESIGN.md).
             ContentVersionedJs::make('kis-ui', resource_path('js/kis-ui.js')),
             ContentVersionedJs::make('device-notifications', resource_path('js/device-notifications.js')),
+            ContentVersionedJs::make('pwa-install', resource_path('js/pwa-install.js')),
         ]);
+
+        FilamentView::registerRenderHook(
+            PanelsRenderHook::SIDEBAR_FOOTER,
+            fn () => auth()->check() ? view('filament.components.pwa-install-trigger') : '',
+        );
+        FilamentView::registerRenderHook(
+            PanelsRenderHook::BODY_END,
+            fn () => auth()->check() ? view('filament.components.pwa-install-guide') : '',
+        );
 
         // BODY_END is also rendered on the login pages. This modal downloads,
         // removes and approves documents by raw ID, so it must never be handed

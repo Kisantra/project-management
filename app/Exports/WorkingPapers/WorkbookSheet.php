@@ -20,20 +20,6 @@ final class WorkbookSheet implements WithTitle, WithEvents
     private const TEAL = '12657B';
     private const MUTED = '506776';
 
-    private const MONEY = [
-        'amount', 'amount_a', 'amount_b', 'total_a', 'total_b', 'correction', 'difference', 'remaining', 'net',
-        'base_amount', 'tax_amount', 'reported_base', 'reported_tax', 'creditable_amount', 'permanent_difference', 'temporary_difference',
-        'disputed', 'accepted', 'denied', 'disputed_amount', 'accepted_amount', 'denied_amount', 'potential_principal',
-        'potential_penalty', 'exposure', 'principal', 'interest', 'total', 'inflow', 'non_revenue', 'turnover', 'revenue',
-    ];
-
-    private const COUNTS = [
-        'number', 'revision', 'revision_number', 'pages', 'documents', 'uncovered', 'count', 'doc_count', 'compared', 'open', 'different',
-        'complete', 'days_left', 'required_open', 'pending', 'mismatch', 'missing', 'assessed', 'finished', 'assessed_risks', 'risk_count', 'months',
-    ];
-
-    private const DATES = ['as_of_date', 'requested_at', 'due_date', 'kpp_due_date', 'received_at', 'letter_date', 'done_on', 'basis_date', 'start_date', 'assumed_end_date'];
-
     public function __construct(
         private array $definition, private string $project, private ?string $client, private ?int $year,
         private string $status, private int $revision, private ?string $preparer, private array $sections
@@ -66,7 +52,7 @@ final class WorkbookSheet implements WithTitle, WithEvents
                         break;
                     }
                 }
-                $widths[$i] = max($widths[$i] ?? 14, $width, $this->format($key) === 'money' ? 22 : 0);
+                $widths[$i] = max($widths[$i] ?? 14, $width, PaperSections::valueType($this->definition['type'], $key) === 'money' ? 22 : 0);
             }
         }
 
@@ -111,7 +97,7 @@ final class WorkbookSheet implements WithTitle, WithEvents
                         $last = Coordinate::stringFromColumnIndex($mergedEnd + 1);
                         $sheet->mergeCells("C{$line}:{$last}{$line}");
                         $this->cell($sheet, "B{$line}", $i === 0 ? $label : null, 'text');
-                        $this->cell($sheet, "C{$line}", $chunk, $this->format($key));
+                        $this->cell($sheet, "C{$line}", $chunk, PaperSections::valueType($this->definition['type'], $key));
                         $sheet->getStyle("B{$line}")->getFont()->setBold(true)->getColor()->setRGB(self::MUTED);
                         $sheet->getRowDimension($line++)->setRowHeight($this->height($label, $widths[0], $chunk, $span));
                     }
@@ -151,7 +137,7 @@ final class WorkbookSheet implements WithTitle, WithEvents
                     }
                     foreach (array_keys($columns) as $i => $key) {
                         $value = $parts[$i][$part] ?? null;
-                        $this->cell($sheet, Coordinate::stringFromColumnIndex($i + 2).$line, $value, $this->format($key));
+                        $this->cell($sheet, Coordinate::stringFromColumnIndex($i + 2).$line, $value, PaperSections::valueType($this->definition['type'], $key));
                         $height = max($height, $this->height($value, $widths[$i]));
                     }
                     $sheet->getRowDimension($line++)->setRowHeight($height);
@@ -181,27 +167,6 @@ final class WorkbookSheet implements WithTitle, WithEvents
     private function fill(Worksheet $sheet, string $range, string $color): void
     {
         $sheet->getStyle($range)->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB($color);
-    }
-
-    private function format(int|string $key): string
-    {
-        if (is_int($key)) {
-            return 'text'; // Free-form supporting tables can contain invoice numbers or mixed units.
-        }
-        if ($this->definition['type'] === 'inventory_test' && (str_ends_with($key, '_qty') || $key === 'difference')) {
-            return 'quantity';
-        }
-        if (in_array($key, self::MONEY, true) || ($this->definition['type'] === 'coretax' && str_starts_with($key, 'selisih_'))) {
-            return 'money';
-        }
-
-        return match (true) {
-            in_array($key, self::COUNTS, true) => 'count',
-            in_array($key, self::DATES, true) => 'date',
-            $key === 'acted_at' => 'datetime',
-            in_array($key, ['rate', 'monthly_rate', 'percent'], true) => 'percent',
-            default => 'text',
-        };
     }
 
     private function cell(Worksheet $sheet, string $address, mixed $value, string $type): void

@@ -2,11 +2,16 @@
 
 namespace App\Livewire\Clients;
 
+use App\Exports\Clients\ClientsDetailedExport;
+use App\Exports\Clients\ClientsExport;
 use App\Filament\Resources\ClientResource;
 use App\Models\Client;
 use Illuminate\Database\Eloquent\Builder;
+use Livewire\Attributes\On;
 use Livewire\Attributes\Url;
 use Livewire\Component;
+use Maatwebsite\Excel\Facades\Excel;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class ClientListClickup extends Component
 {
@@ -376,6 +381,22 @@ class ClientListClickup extends Component
     public function getTotalCountProperty(): int
     {
         return $this->filteredQuery()->count();
+    }
+
+    #[On('export-client-list')]
+    public function exportClients(string $format): BinaryFileResponse
+    {
+        abort_unless(auth()->check() && ClientResource::canAccess(), 403);
+        abort_unless(in_array($format, ['simple', 'detailed'], true), 422);
+
+        $ids = $this->filteredQuery()->reorder()->pluck('id')->all();
+        $timestamp = now()->format('Y-m-d-H-i');
+
+        if ($format === 'detailed') {
+            return Excel::download(new ClientsDetailedExport(selectedIds: $ids), "clients-detailed-{$timestamp}.xlsx");
+        }
+
+        return Excel::download(new ClientsExport(selectedIds: $ids), "clients-{$timestamp}.xlsx");
     }
 
     public function getClientsProperty()

@@ -22,6 +22,7 @@ class ClientsExport implements FromQuery, WithHeadings, WithMapping, WithStyles,
     protected $filters;
     protected $includePasswords;
     protected $selectedIds;
+    private int $rowNumber = 0;
 
     public function __construct($filters = [], $includePasswords = false, $selectedIds = null)
     {
@@ -35,7 +36,7 @@ class ClientsExport implements FromQuery, WithHeadings, WithMapping, WithStyles,
         $query = Client::query()->with(['pic', 'accountRepresentative', 'clientCredential']);
 
         // Jika ID spesifik disediakan (untuk record terpilih), filter berdasarkan ID tersebut
-        if ($this->selectedIds !== null && !empty($this->selectedIds)) {
+        if ($this->selectedIds !== null) {
             $query->whereIn('id', $this->selectedIds);
         } else {
             // Terapkan filter reguler hanya jika tidak mengekspor record terpilih
@@ -52,7 +53,7 @@ class ClientsExport implements FromQuery, WithHeadings, WithMapping, WithStyles,
             }
         }
 
-        return $query->orderBy('name');
+        return $query->orderBy('name')->orderBy('id');
     }
 
     public function headings(): array
@@ -84,11 +85,8 @@ class ClientsExport implements FromQuery, WithHeadings, WithMapping, WithStyles,
 
     public function map($client): array
     {
-        static $counter = 0;
-        $counter++;
-
         return [
-            $counter,
+            ++$this->rowNumber,
             $client->name ?? '',
             $client->email ?? '',
             $client->adress ?? '',
@@ -107,7 +105,7 @@ class ClientsExport implements FromQuery, WithHeadings, WithMapping, WithStyles,
             $client->clientCredential?->djp_password ?? '',
             $client->clientCredential?->email ?? '',
             $client->clientCredential?->email_password ?? '',
-            $client->status ?? 'Active',
+            $client->status ?? '—',
             $client->created_at ? $client->created_at->format('d/m/Y H:i') : '',
         ];
     }

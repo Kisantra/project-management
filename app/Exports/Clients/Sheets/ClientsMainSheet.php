@@ -19,6 +19,7 @@ class ClientsMainSheet implements FromCollection, WithHeadings, WithMapping, Wit
 {
     protected $filters;
     protected $selectedIds;
+    private int $rowNumber = 0;
 
     public function __construct($filters = [], $selectedIds = null)
     {
@@ -30,11 +31,11 @@ class ClientsMainSheet implements FromCollection, WithHeadings, WithMapping, Wit
     {
         $query = Client::with(['pic']);
         
-        if ($this->selectedIds !== null && !empty($this->selectedIds)) {
+        if ($this->selectedIds !== null) {
             $query->whereIn('id', $this->selectedIds);
         }
         
-        return $query->orderBy('name')->get();
+        return $query->orderBy('name')->orderBy('id')->get();
     }
 
     public function headings(): array
@@ -55,11 +56,8 @@ class ClientsMainSheet implements FromCollection, WithHeadings, WithMapping, Wit
 
     public function map($client): array
     {
-        static $counter = 0;
-        $counter++;
-
         return [
-            $counter,
+            ++$this->rowNumber,
             $client->name,
             $client->email ?: '-',
             $client->adress ?: '-',
@@ -67,7 +65,7 @@ class ClientsMainSheet implements FromCollection, WithHeadings, WithMapping, Wit
             $client->KPP ?: '-',
             $client->pkp_status ?: 'Non-PKP',
             $client->EFIN ?: '-',
-            $client->status,
+            $client->status ?? '—',
             $client->created_at->format('Y-m-d'),
         ];
     }

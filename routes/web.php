@@ -3,6 +3,7 @@
 use App\Filament\Pages\ProjectDetails;
 use App\Http\Controllers\WorkingPaperFileController;
 use App\Http\Controllers\WorkingPaperExportController;
+use App\Http\Controllers\WorkingPaperPdfController;
 use Illuminate\Auth\Middleware\Authenticate;
 use Illuminate\Support\Facades\Route;
 /*
@@ -24,6 +25,11 @@ Route::get('/projects/{project}/kertas-kerja/ekspor-excel', WorkingPaperExportCo
     ->whereNumber('project')
     ->middleware(Authenticate::class)
     ->name('projects.working-papers.export');
+
+Route::get('/projects/{project}/kertas-kerja/ekspor-pdf', WorkingPaperPdfController::class)
+    ->whereNumber('project')
+    ->middleware(Authenticate::class)
+    ->name('projects.working-papers.pdf');
 
 Route::get('/projects/{project}/lembar-a/poin/{point}/lampiran/{evidence}/{revision?}', [WorkingPaperFileController::class, 'explanationEvidence'])
     ->whereNumber(['project', 'point', 'evidence', 'revision'])

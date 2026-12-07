@@ -10,6 +10,7 @@ use App\Models\Project;
 use App\Models\User;
 use App\Models\WorkingPaper;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Support\Facades\View;
 use Livewire\Livewire;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\IOFactory;
@@ -106,8 +107,51 @@ class WorkingPaperExportTest extends TestCase
         $this->staff();
         $this->paper('B')->forceFill(['is_listed' => false])->save();
         CaseEvidence::create(['project_id' => $this->project->id, 'index_code' => 'B-1', 'name' => 'Bukti terkait A', 'origin' => 'office']);
-        Livewire::test(ProjectWorkingPaper::class, ['project' => $this->project])->assertDontSee('Ekspor Excel');
+        Livewire::test(ProjectWorkingPaper::class, ['project' => $this->project])->assertDontSee('Ekspor Excel')->assertDontSee('Ekspor PDF');
         $this->get(route('projects.working-papers.export', $this->project))->assertNotFound();
+    }
+
+    public function test_pdf_download_contains_only_the_selected_listed_papers_in_workspace_order(): void
+    {
+        $this->staff();
+        $this->paper('B');
+        $this->paper('U');
+        $a = $this->paper('A');
+        $a->update(['objective' => 'Tujuan yang diajukan']);
+        $a->revisions()->create(['revision_number' => 1, 'submitted_at' => now(), 'snapshot' => $a->liveContents()]);
+        $a->forceFill(['status' => 'approved', 'objective' => 'Tulisan setelah disetujui'])->save();
+
+        $sheets = [];
+        View::composer('pdf.working-papers', function ($view) use (&$sheets) {
+            $sheets = $view->getData()['sheets'];
+        });
+        $url = route('projects.working-papers.pdf', $this->project);
+        Livewire::test(ProjectWorkingPaper::class, ['project' => $this->project])->assertSee('Ekspor PDF')->assertSee($url);
+        $response = $this->get($url.'?sheets[]=U&sheets[]=A')->assertOk()->assertHeader('Content-Type', 'application/pdf')
+            ->assertDownload('Kertas-kerja_uji-ekspor_'.today()->format('Y-m-d').'.pdf');
+        $this->assertStringStartsWith('%PDF-', $response->getContent());
+        $this->assertSame(['A', 'U'], array_keys($sheets));
+        $this->assertSame('Tujuan yang diajukan', $sheets['A']['sections'][0]['rows'][0]['objective']);
+
+        $this->get($url.'?sheets[]=B')->assertOk()->assertDownload();
+        $this->assertSame(['B'], array_keys($sheets));
+    }
+
+    public function test_pdf_requires_project_access_and_rejects_empty_invalid_or_unavailable_selections(): void
+    {
+        $this->paper('A');
+        $this->paper('B')->forceFill(['is_listed' => false])->save();
+        $this->paper('U', $this->project());
+        $url = route('projects.working-papers.pdf', $this->project);
+        $this->getJson($url.'?sheets[]=A')->assertUnauthorized();
+        $this->actingAs(User::factory()->create())->getJson($url.'?sheets[]=A')->assertForbidden();
+        $this->staff();
+        foreach (['', '?sheets=A', '?sheets[]=Z', '?sheets[]=A&sheets[]=A'] as $invalid) {
+            $this->getJson($url.$invalid)->assertUnprocessable();
+        }
+        foreach (['B', 'U'] as $unavailable) {
+            $this->getJson($url.'?sheets[]=A&sheets[]='.$unavailable)->assertNotFound();
+        }
     }
 
     public function test_project_access_is_required_for_download(): void

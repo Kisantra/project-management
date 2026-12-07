@@ -16,6 +16,7 @@ use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Columns\ImageColumn;
 use Filament\Tables\Table;
+use Filament\Tables\Contracts\HasTable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
 use Filament\Forms\Components\FileUpload;
@@ -894,16 +895,20 @@ class ClientResource extends Resource
                             ->label('Simple Export')
                             ->icon('heroicon-o-document-arrow-down')
                             ->color('success')
-                            ->action(function () {
-                                return Excel::download(new \App\Exports\Clients\ClientsExport(), 'clients-' . now()->format('Y-m-d-H-i') . '.xlsx');
+                            ->action(function (HasTable $livewire) {
+                                $ids = $livewire->getTableQueryForExport()->pluck('clients.id')->all();
+
+                                return Excel::download(new ClientsExport(selectedIds: $ids), 'clients-' . now()->format('Y-m-d-H-i') . '.xlsx');
                             }),
                             
                         Tables\Actions\Action::make('export_excel_detailed')
                             ->label('Detailed Export (Multi-Sheet)')
                             ->icon('heroicon-o-document-chart-bar')
                             ->color('info')
-                            ->action(function () {
-                                return Excel::download(new \App\Exports\Clients\ClientsDetailedExport(), 'clients-detailed-' . now()->format('Y-m-d-H-i') . '.xlsx');
+                            ->action(function (HasTable $livewire) {
+                                $ids = $livewire->getTableQueryForExport()->pluck('clients.id')->all();
+
+                                return Excel::download(new ClientsDetailedExport(selectedIds: $ids), 'clients-detailed-' . now()->format('Y-m-d-H-i') . '.xlsx');
                             }),
                     ])
                     ->label('Excel Export')

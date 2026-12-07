@@ -1,0 +1,97 @@
+.kis-install-entry {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: .7rem;
+    padding: .65rem .75rem;
+    text-align: start;
+    border: 1px solid rgb(var(--gray-200));
+    border-radius: .8rem;
+    color: rgb(var(--gray-950));
+    background: rgb(255 255 255 / .72);
+}
+.fi-sidebar .kis-install-entry { margin: .5rem 1rem; }
+.kis-install-entry--profile { width: 100%; }
+@media (min-width: 1024px) {
+    .kis-install-entry--profile { display: none; }
+}
+.kis-install-entry__icon {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: .6rem;
+    background: rgb(var(--primary-50));
+    color: rgb(var(--primary-700));
+}
+.kis-install-entry__icon svg { width: 1.25rem; }
+.kis-install-entry__text { min-width: 0; }
+.kis-install-entry__text strong, .kis-install-entry__text span { display: block; }
+.kis-install-entry__text strong { font-size: .875rem; font-weight: 650; }
+.kis-install-entry__text span { font-size: .75rem; color: rgb(var(--gray-600)); }
+.kis-install-entry__arrow { width: 1rem; margin-inline-start: auto; flex: none; color: rgb(var(--gray-500)); }
+.kis-install-entry:hover { border-color: rgb(var(--primary-300)); }
+.kis-install-entry:focus-visible, .kis-install-platform input:focus-visible + span {
+    outline: 2px solid rgb(var(--primary-500));
+    outline-offset: 2px;
+}
+.kis-install-heading { display: flex; align-items: center; gap: .85rem; padding-inline-end: 1.5rem; }
+.kis-install-heading img { flex: none; border-radius: .75rem; }
+.kis-install-heading h2 { font-size: 1.125rem; line-height: 1.35; font-weight: 700; letter-spacing: -.025em; }
+.kis-install-heading p, .kis-install-steps p, .kis-install-message { font-size: .875rem; line-height: 1.55; color: rgb(var(--gray-600)); }
+.kis-install-heading p { margin-top: .2rem; }
+.kis-install-platform {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: .25rem;
+    padding: .25rem;
+    border-radius: .7rem;
+    background: rgb(var(--gray-100));
+}
+.kis-install-platform label { cursor: pointer; position: relative; }
+.kis-install-platform label span {
+    display: grid;
+    min-height: 2.5rem;
+    place-items: center;
+    border-radius: .5rem;
+    color: rgb(var(--gray-600));
+    font-size: .875rem;
+    font-weight: 600;
+}
+.kis-install-platform input:checked + span { color: rgb(var(--primary-700)); background: white; box-shadow: 0 1px 3px rgb(0 0 0 / .12); }
+.kis-install-steps { counter-reset: step; margin-top: 1.125rem; }
+.kis-install-steps li { counter-increment: step; position: relative; padding-inline-start: 2.25rem; }
+.kis-install-steps li + li { border-top: 1px solid rgb(var(--gray-200)); margin-top: .95rem; padding-top: .95rem; }
+.kis-install-steps li::before {
+    content: counter(step);
+    position: absolute;
+    inset-inline-start: 0;
+    display: grid;
+    place-items: center;
+    width: 1.55rem;
+    height: 1.55rem;
+    border-radius: 50%;
+    font-size: .75rem;
+    font-weight: 700;
+    color: rgb(var(--primary-700));
+    background: rgb(var(--primary-50));
+}
+.kis-install-steps strong { font-size: .9375rem; font-weight: 650; }
+.kis-install-steps p { margin-top: .2rem; }
+.kis-install-steps b { font-weight: 600; }
+.kis-install-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: .5rem; }
+.kis-install-actions button { min-height: 2.5rem; }
+.dark .kis-install-entry { color: white; background: rgb(var(--gray-900)); border-color: rgb(255 255 255 / .12); }
+.dark .kis-install-entry:hover { border-color: rgb(var(--primary-500)); }
+.dark .kis-install-entry__text span, .dark .kis-install-heading p, .dark .kis-install-steps p,
+.dark .kis-install-message, .dark .kis-install-platform label span { color: rgb(var(--gray-300)); }
+.dark .kis-install-entry__icon, .dark .kis-install-steps li::before { background: rgb(var(--primary-400) / .14); color: rgb(var(--primary-300)); }
+.dark .kis-install-platform { background: rgb(var(--gray-950)); }
+.dark .kis-install-platform input:checked + span { background: rgb(var(--gray-800)); color: rgb(var(--primary-300)); }
+.dark .kis-install-steps li + li { border-color: rgb(255 255 255 / .12); }
+@media (prefers-reduced-motion: no-preference) {
+    .kis-install-entry, .kis-install-platform label span { transition: background-color .15s, border-color .15s, color .15s; }
+    .kis-install-entry__arrow { transition: transform .15s; }
+    .kis-install-entry:hover .kis-install-entry__arrow { transform: translateX(2px); }
+}

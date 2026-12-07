@@ -4,6 +4,7 @@ use App\Filament\Pages\ProjectDetails;
 use App\Http\Controllers\WorkingPaperFileController;
 use App\Http\Controllers\WorkingPaperExportController;
 use App\Http\Controllers\WorkingPaperPdfController;
+use App\Http\Controllers\PushDeviceController;
 use Illuminate\Auth\Middleware\Authenticate;
 use Illuminate\Support\Facades\Route;
 /*
@@ -19,6 +20,14 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('/welcome', function () {
     return view('welcome');
+});
+
+Route::middleware(Authenticate::class)->group(function () {
+    Route::get('/notifikasi/perangkat', [PushDeviceController::class, 'state'])->name('push.device');
+    Route::put('/notifikasi/perangkat', [PushDeviceController::class, 'store'])->middleware('throttle:30,1');
+    Route::delete('/notifikasi/perangkat', [PushDeviceController::class, 'destroy']);
+    Route::get('/notifikasi/kertas-kerja/{paper}', [PushDeviceController::class, 'open'])
+        ->whereNumber('paper')->name('push.paper');
 });
 
 Route::get('/projects/{project}/kertas-kerja/ekspor-excel', WorkingPaperExportController::class)

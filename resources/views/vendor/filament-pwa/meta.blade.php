@@ -1,18 +1,19 @@
 <!-- Web Application Manifest -->
-<link rel="manifest" href="{{ route('pwa.manifest') }}">
+@php $installIcon = \App\Http\Controllers\PwaManifestController::installIcon(last($config['icons'])); @endphp
+<link rel="manifest" href="{{ route('pwa.manifest', absolute: false) }}">
 <!-- Chrome for Android theme color -->
 <meta name="theme-color" content="{{ $config['theme_color'] }}">
 
 <!-- Add to homescreen for Chrome on Android -->
 <meta name="mobile-web-app-capable" content="{{ $config['display'] == 'standalone' ? 'yes' : 'no' }}">
 <meta name="application-name" content="{{ $config['short_name'] }}">
-<link rel="icon" sizes="{{ data_get(end($config['icons']), 'sizes') }}" href="{{ data_get(end($config['icons']), 'src') }}">
+<link rel="icon" sizes="{{ $installIcon['sizes'] }}" href="{{ $installIcon['src'] }}">
 
 <!-- Add to homescreen for Safari on iOS -->
 <meta name="apple-mobile-web-app-capable" content="{{ $config['display'] == 'standalone' ? 'yes' : 'no' }}">
 <meta name="apple-mobile-web-app-status-bar-style" content="{{  $config['status_bar'] }}">
 <meta name="apple-mobile-web-app-title" content="{{ $config['short_name'] }}">
-<link rel="apple-touch-icon" href="{{ data_get(end($config['icons']), 'src') }}">
+<link rel="apple-touch-icon" href="{{ $installIcon['src'] }}">
 
 
 <link href="{{ $config['splash']['640x1136'] }}" media="(device-width: 320px) and (device-height: 568px) and (-webkit-device-pixel-ratio: 2)" rel="apple-touch-startup-image" />
@@ -28,19 +29,16 @@
 
 <!-- Tile for Win8 -->
 <meta name="msapplication-TileColor" content="{{ $config['background_color'] }}">
-<meta name="msapplication-TileImage" content="{{ data_get(end($config['icons']), 'src') }}">
+<meta name="msapplication-TileImage" content="{{ $installIcon['src'] }}">
 
 <script type="text/javascript">
     // Initialize the service worker
     if ('serviceWorker' in navigator) {
-        navigator.serviceWorker.register('/serviceworker.js', {
-            scope: '.'
-        }).then(function (registration) {
-            // Registration was successful
-            console.log('Laravel PWA: ServiceWorker registration successful with scope: ', registration.scope);
-        }, function (err) {
-            // registration failed :(
-            console.log('Laravel PWA: ServiceWorker registration failed: ', err);
+        window.kisantraPushWorker = navigator.serviceWorker.register('/kisantra-sw.js?v={{ substr(hash_file('sha256', public_path('kisantra-sw.js')), 0, 16) }}', {
+            scope: '/', updateViaCache: 'none'
+        }).catch(function (error) {
+            console.warn('Kisantra: service worker gagal dipasang.', error);
+            return null;
         });
     }
 </script>

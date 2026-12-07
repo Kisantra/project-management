@@ -120,6 +120,10 @@ class AdminPanelProvider extends PanelProvider
                 fn() => view('filament.components.patch-notes-modal-hook'),
             )
             ->renderHook(
+                'panels::body.end',
+                fn() => view('filament.components.push-device-modal'),
+            )
+            ->renderHook(
                 'panels::user-menu.profile.after',
                 fn() => view('filament.components.patch-notes-menu-item'),
             )

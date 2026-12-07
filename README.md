@@ -210,6 +210,27 @@ php artisan migrate
 npm run build
 ```
 
+### Notifikasi perangkat untuk review kertas kerja
+
+Staf dapat mengaktifkan Web Push dari menu akun **Notifikasi perangkat ini**. Pada iPhone atau iPad dengan iOS/iPadOS 16.4 ke atas, buka Kisantra dari ikon Layar Utama sebelum memberi izin. Gunakan HTTPS untuk server dan localhost untuk pengembangan.
+
+```bash
+php artisan webpush:keys
+php artisan queue:work database
+```
+
+Skrip deploy menjalankan migrasi dan menyiapkan kunci secara otomatis. Gunakan worker yang sudah berjalan jika ia memproses koneksi dan antrean yang dipakai pengiriman. Web Push mengikuti koneksi antrean aplikasi dan memakai `database` ketika koneksi aplikasi adalah `sync`. Pengaturan `WEBPUSH_QUEUE_CONNECTION` dapat memilih koneksi lain. Gunakan process manager untuk menjaga worker server tetap berjalan.
+
+Kunci disimpan di `storage/app/private/webpush-vapid.json`. Pertahankan file ini antar-deploy, sertakan dalam cadangan rahasia, dan pastikan PHP serta worker dapat membacanya. Untuk beberapa server, gunakan pasangan kunci yang sama dan atur `WEBPUSH_KEY_FILE` ke lokasinya. `WEBPUSH_SUBJECT` dapat diisi alamat kontak, misalnya `mailto:admin@kisantra.com`.
+
+Setelah deploy, buka ulang Kisantra di HP dan aktifkan **Notifikasi perangkat ini** untuk akun staf yang ingin diuji. Di direktori aplikasi pada server, jalankan perintah berikut dengan email akun tersebut.
+
+```bash
+php artisan webpush:test 'nama@perusahaan.id'
+```
+
+Perintah ini mengirim langsung ke semua perangkat terdaftar milik akun tersebut dan menampilkan jumlah pesan yang diterima layanan push. Periksa notifikasi di HP untuk memastikan pesan tampil. Mengetuk pesan uji membuka dashboard. Notifikasi review tetap menggunakan worker antrean.
+
 ---
 
 ## Menjalankan Aplikasi

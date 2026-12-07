@@ -236,6 +236,8 @@
         </section>
     @endif
 
+    @include('filament.components.pwa-install-trigger', ['inProfile' => true])
+
     {{-- Credential editor (slide-over) --}}
     <div class="kp-pf-sheet" x-data="{ open: $wire.entangle('showCredentialModal') }" x-show="open" x-cloak
          x-on:keydown.escape.window="open && $wire.closeCredentialModal()">

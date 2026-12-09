@@ -18,7 +18,11 @@ class ProjectCreator
     /** Kolom proyek dari isian form proyek. */
     public static function attributes(array $data): array
     {
+        $actor = auth()->user();
+        abort_unless($actor?->canOwnNewProject(), 403);
+
         return [
+            'department_id' => $actor->activeWorkspace()->department_id,
             'name' => $data['name'],
             'client_id' => $data['client_id'],
             'pic_id' => $data['pic_id'] ?? null,

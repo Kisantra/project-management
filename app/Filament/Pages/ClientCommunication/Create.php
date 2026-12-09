@@ -84,7 +84,7 @@ class Create extends Page implements HasForms
                                         if (!$clientId) {
                                             return [];
                                         }
-                                        return Project::where('client_id', $clientId)->pluck('name', 'id');
+                                        return Project::readableByStaff(auth()->user())->where('client_id', $clientId)->pluck('name', 'id');
                                     })
                                     ->searchable()
                                     ->preload()
@@ -261,6 +261,7 @@ class Create extends Page implements HasForms
     public function create(): void
     {
         $data = $this->form->getState();
+        Project::authorizeSelection(auth()->user(), $data['project_id'] ?? null);
         
         $communication = ClientCommunication::create($data);
         

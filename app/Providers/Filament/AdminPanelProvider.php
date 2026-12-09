@@ -50,6 +50,7 @@ class AdminPanelProvider extends PanelProvider
             ->path('')
             ->login(\App\Filament\Auth\Login::class)
             ->colors(Palette::kisantra())
+            ->globalSearch(\App\Support\Access\WorkspaceGlobalSearch::class)
             ->navigationGroups([
                 'Project Management',
                 'Tax Management',
@@ -127,7 +128,9 @@ class AdminPanelProvider extends PanelProvider
                 'panels::user-menu.profile.after',
                 fn() => view('filament.components.patch-notes-menu-item'),
             )
-            ->brandLogo(fn () => view('filament.brand.logo'))
+            ->brandLogo(fn () => view('filament.brand.logo', [
+                'workspaceLabel' => filament()->auth()->user()?->sidebarWorkspaceLabel(),
+            ]))
             ->brandLogoHeight('2.25rem')
             ->viteTheme('resources/css/filament/admin/theme.css')
             ->font('Manrope', provider: GoogleFontProvider::class)

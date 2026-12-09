@@ -85,10 +85,10 @@
             {{ $hasFile ? 'Ganti Dokumen Kontrak' : 'Unggah Dokumen Kontrak' }}
         </div>
 
-        <label class="flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-gray-300 bg-gray-50 px-6 py-8 text-center transition hover:border-indigo-400 hover:bg-indigo-50/40 dark:border-gray-700 dark:bg-gray-800/40 dark:hover:border-indigo-500/50">
-            <input type="file" wire:model="upload" accept="application/pdf,image/*" class="hidden">
+        <label class="relative flex cursor-pointer focus-within:ring-2 focus-within:ring-primary-600 flex-col items-center justify-center rounded-xl border-2 border-dashed border-gray-300 bg-gray-50 px-6 py-8 text-center transition hover:border-indigo-400 hover:bg-indigo-50/40 dark:border-gray-700 dark:bg-gray-800/40 dark:hover:border-indigo-500/50">
+            <input type="file" wire:model="upload" accept="application/pdf,image/*" class="sr-only">
             <svg class="h-9 w-9 text-gray-400 dark:text-gray-500" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 16V4m0 0L8 8m4-4l4 4M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2"/></svg>
-            <span class="mt-3 text-sm font-medium text-gray-700 dark:text-gray-200">Klik untuk pilih file</span>
+            <span class="mt-3 text-sm font-medium text-gray-700 dark:text-gray-200">Pilih berkas kontrak</span>
             <span class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">PDF atau gambar (jpg, png, webp) &middot; maks 10 MB</span>
         </label>
 

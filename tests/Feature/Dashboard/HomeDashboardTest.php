@@ -14,7 +14,6 @@ use Filament\Facades\Filament;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Permission;
@@ -55,6 +54,7 @@ class HomeDashboardTest extends TestCase
     {
         $user = User::forceCreate([
             'name' => 'Uji Beranda',
+            'department_id' => \App\Models\Department::firstOrCreate(['name' => 'Departemen beranda uji'])->id,
             'email' => 'uji-beranda-' . uniqid() . '@example.test',
             'password' => bcrypt('rahasia'),
             'status' => 'active',
@@ -68,6 +68,8 @@ class HomeDashboardTest extends TestCase
         foreach ($paths as $path) {
             $user->givePermissionTo(Permission::forceCreate(['name' => 'uji-' . uniqid(), 'guard_name' => 'web', 'http_path' => $path]));
         }
+
+        $this->enterFixtureWorkspace($user, $user->department);
 
         return $user->fresh();
     }
@@ -122,12 +124,52 @@ class HomeDashboardTest extends TestCase
         $this->actingAs($this->user(superAdmin: true));
 
         Livewire::test(Dashboard::class)
+            ->assertSee('Workspace aktif')
+            ->assertSee('Departemen beranda uji')
             ->assertSee('Selamat pagi, Uji')
             ->assertSee('Sabtu, 15 Maret 2031')
             ->call('setScope', 'saya')
             ->assertSet('scope', 'saya')
             ->call('setScope', 'semua')
             ->assertSet('scope', 'kantor');
+    }
+
+    public function test_portfolio_reconciles_status_and_sop_within_each_scope(): void
+    {
+        $user = $this->user(['projects/*']);
+        $this->actingAs($user);
+        $client = Client::forceCreate(['name' => 'Klien portofolio', 'status' => 'Active']);
+        $sop = \App\Models\Sop::forceCreate(['name' => 'Audit berkala']);
+        $foreign = \App\Models\Department::create(['name' => 'Departemen lain']);
+        $project = fn ($status, $sopId, $department, $pic) => Project::withoutEvents(fn () => Project::forceCreate([
+            'client_id' => $client->id, 'name' => 'Proyek '.$status, 'type' => 'single', 'due_date' => today(),
+            'status' => $status, 'sop_id' => $sopId, 'department_id' => $department, 'pic_id' => $pic,
+        ]));
+        $project('completed_not_paid', $sop->id, $user->department_id, $user->id);
+        $project('draft', $sop->id, $user->department_id, $user->id);
+        $project('in_progress', $sop->id, $user->department_id, null);
+        $project('canceled', null, $user->department_id, $user->id);
+        $project('arsip_lama', null, $user->department_id, null);
+        $project('completed', null, $foreign->id, $user->id);
+
+        $office = HomeDashboard::for($user, 'kantor')->projectPortfolio();
+        $rows = collect($office['sops'])->keyBy('id');
+        $this->assertSame(5, $office['total']);
+        $this->assertSame(3, $rows[$sop->id]['total']);
+        $this->assertSame(1, $rows[$sop->id]['counts']['done']);
+        $this->assertSame(2, $rows[$sop->id]['counts']['open']);
+        $this->assertSame('Tanpa SOP', $rows['none']['name']);
+        $this->assertSame(1, $rows['none']['counts']['closed']);
+        $this->assertSame(1, $rows['none']['counts']['other']);
+        $mine = HomeDashboard::for($user, 'saya')->projectPortfolio();
+        $this->assertSame(3, $mine['total']);
+        $this->assertArrayNotHasKey('other', $mine['labels']);
+        Livewire::withoutLazyLoading()->test(Section::class, ['section' => 'portfolio', 'scope' => 'saya'])
+            ->assertSee('Distribusi SOP')->assertSee('Penyelesaian proyek');
+
+        $user->activeWorkspace()->update(['hidden_menus' => ['projects']]);
+        $this->assertFalse(Section::allowed('portfolio', 'kantor', $user));
+        $this->assertSame(0, HomeDashboard::for($user, 'kantor')->projectPortfolio()['total']);
     }
 
     public function test_my_scope_counts_only_my_clients_and_projects(): void
@@ -145,9 +187,9 @@ class HomeDashboardTest extends TestCase
             'ppn' => ['report_status' => 'Sudah Lapor', 'reported_at' => '2031-02-18'],
             'pph' => ['report_status' => 'Sudah Lapor', 'reported_at' => '2031-02-12'],
         ]);
-        Project::forceCreate(['client_id' => $client->id, 'name' => 'Uji Proyek Telat', 'type' => 'single', 'due_date' => '2031-03-01', 'status' => 'in_progress', 'pic_id' => $user->id]);
-        Project::forceCreate(['client_id' => $client->id, 'name' => 'Uji Proyek Segera', 'type' => 'single', 'due_date' => '2031-03-19', 'status' => 'in_progress', 'pic_id' => $user->id]);
-        Project::forceCreate(['client_id' => $client->id, 'name' => 'Uji Proyek Orang Lain', 'type' => 'single', 'due_date' => '2031-03-01', 'status' => 'in_progress']);
+        Project::forceCreate(['client_id' => $client->id, 'department_id' => $user->department_id, 'name' => 'Uji Proyek Telat', 'type' => 'single', 'due_date' => '2031-03-01', 'status' => 'in_progress', 'pic_id' => $user->id]);
+        Project::forceCreate(['client_id' => $client->id, 'department_id' => $user->department_id, 'name' => 'Uji Proyek Segera', 'type' => 'single', 'due_date' => '2031-03-19', 'status' => 'in_progress', 'pic_id' => $user->id]);
+        Project::forceCreate(['client_id' => $client->id, 'department_id' => $user->department_id, 'name' => 'Uji Proyek Orang Lain', 'type' => 'single', 'due_date' => '2031-03-01', 'status' => 'in_progress']);
         $task = DailyTask::forceCreate(['title' => 'Uji tugas', 'task_date' => '2031-03-15', 'status' => 'completed', 'priority' => 'normal', 'created_by' => $user->id]);
         DB::table('daily_task_assignments')->insert(['daily_task_id' => $task->id, 'user_id' => $user->id, 'created_at' => now(), 'updated_at' => now()]);
 
@@ -203,11 +245,11 @@ class HomeDashboardTest extends TestCase
 
     public function test_status_breakdown_reconciles_projects_with_legacy_status_keys(): void
     {
-        $user = $this->user();
+        $user = $this->user(['projects/*']);
         $this->actingAs($user);
         $client = Client::forceCreate(['name' => 'Klien arsip', 'status' => 'Active']);
         Project::forceCreate(['client_id' => $client->id, 'name' => 'Arsip uji', 'type' => 'single',
-            'due_date' => now(), 'status' => 'arsip_lama', 'pic_id' => $user->id]);
+            'due_date' => now(), 'department_id' => $user->department_id, 'status' => 'arsip_lama', 'pic_id' => $user->id]);
 
         $status = HomeDashboard::for($user, 'saya')->projectStatus();
         $archived = collect($status['rows'])->firstWhere('key', 'arsip_lama');
@@ -219,17 +261,14 @@ class HomeDashboardTest extends TestCase
 
     public function test_a_failed_chart_can_be_retried_without_changing_scope(): void
     {
-        $this->actingAs($this->user());
+        $this->actingAs($this->user(superAdmin: true));
         $fail = true;
-        Cache::partialMock()->shouldReceive('remember')->twice()
-            ->andReturnUsing(function ($key, $ttl, $compute) use (&$fail) {
-                if ($fail) {
-                    $fail = false;
-                    throw new QueryException('testing', 'select 1', [], new \RuntimeException('Unavailable'));
-                }
-
-                return $compute();
-            });
+        DB::connection()->beforeExecuting(function ($sql) use (&$fail) {
+            if ($fail && str_contains($sql, 'DATE_FORMAT') && str_contains($sql, 'projects')) {
+                $fail = false;
+                throw new QueryException('testing', $sql, [], new \RuntimeException('Unavailable'));
+            }
+        });
         Livewire::withoutLazyLoading()->test(Section::class, ['section' => 'flow', 'scope' => 'saya'])
             ->assertSee('Coba lagi')->call('$refresh')->assertSet('scope', 'saya')
             ->assertSee('Belum ada proyek masuk atau selesai')->assertDontSee('Coba lagi');
@@ -260,7 +299,7 @@ class HomeDashboardTest extends TestCase
         Carbon::setTestNow(Carbon::create(2032, 2, 29, 12));
         $record = function (User $actor, string $date, string $description) {
             DB::table('user_activities')->insert([
-                'user_id' => $actor->id, 'action' => 'project_updated', 'description' => $description,
+                'user_id' => $actor->id, 'action' => 'client_updated', 'description' => $description,
                 'created_at' => $date, 'updated_at' => $date,
             ]);
         };
@@ -300,7 +339,7 @@ class HomeDashboardTest extends TestCase
         $this->assertArrayNotHasKey('text', $summary['rows'][0]);
         $this->assertSame([], $office->activityDay('2032-02-28', 1)['rows']);
         Livewire::withoutLazyLoading()->test(Section::class, ['section' => 'activity-calendar', 'scope' => 'kantor'])
-            ->assertSee('Aktivitas kantor')->call('activityDay', '2032-02-29')->assertReturned($summary);
+            ->assertSee('Aktivitas ruang kerja')->call('activityDay', '2032-02-29')->assertReturned($summary);
         Livewire::withoutLazyLoading()->test(Section::class, ['section' => 'activity-calendar', 'scope' => 'saya'])
             ->assertSee('Aktivitas saya')->call('activityDay', '2032-02-29', 2)->assertReturned($second)
             ->call('activityDay', '2031-02-28')->assertHasErrors(['date']);
@@ -318,7 +357,7 @@ class HomeDashboardTest extends TestCase
             $actor = $this->user();
             $countByUser[$actor->id] = $i;
             DB::table('user_activities')->insert(array_fill(0, $i, [
-                'user_id' => $actor->id, 'action' => 'project_updated', 'description' => 'Uji',
+                'user_id' => $actor->id, 'action' => 'client_updated', 'description' => 'Uji',
                 'created_at' => now(), 'updated_at' => now(),
             ]));
         }

@@ -30,12 +30,20 @@ class TaskResource extends Resource
     {
         return false;
     }
+    public static function getEloquentQuery(): \Illuminate\Database\Eloquent\Builder
+    {
+        return parent::getEloquentQuery()->whereHas('projectStep.project',
+            fn ($projects) => $projects->readableByStaff(auth()->user()));
+    }
+
     public static function form(Form $form): Form
     {
         return $form
         
             ->schema([
                 Forms\Components\TextInput::make('project_step_id')
+                    ->rule(fn () => \Illuminate\Validation\Rule::exists('project_steps', 'id')
+                        ->where(fn ($query) => $query->whereIn('project_id', \App\Models\Project::readableByStaff(auth()->user())->select('id'))))
                     ->required()
                     ->numeric(),
                 Forms\Components\TextInput::make('title')

@@ -197,7 +197,7 @@
                     </div>
 
                     {{-- Departemen (single choice; the sidebar sub-menu sets the same filter via ?dept=) --}}
-                    @if ($this->departmentOptions->isNotEmpty())
+                    @if (auth()->user()?->isSuperAdmin() && $this->departmentOptions->isNotEmpty())
                         <div class="cu-fs">
                             <button type="button" @click="sections.dept = !sections.dept" class="cu-fs-head">
                                 <span class="cu-fs-name">Departemen</span>
@@ -430,8 +430,13 @@
     @if (!$isAnyData)
         <div class="cu-empty">
             <div class="cu-empty-icon">📋</div>
-            <h3>No projects found</h3>
-            <p>Try adjusting your filters or create a new project.</p>
+            @if (auth()->user()?->hasProjectWorkspace())
+                <h3>Proyek tidak ditemukan</h3>
+                @if ($this->hasActiveFilters())<p>Coba ubah pencarian atau filter.</p>@endif
+            @else
+                <h3>Workspace proyek belum tersedia</h3>
+                <p>Hubungi admin untuk memeriksa departemen akunmu.</p>
+            @endif
         </div>
     @else
         @php
@@ -494,7 +499,10 @@
                     }
                 @endphp
 
-                @php $projectUrl = $this->viewUrl($project); @endphp
+                @php
+                    $projectUrl = $this->viewUrl($project);
+                    $canEdit = \App\Filament\Resources\ProjectResource::canEdit($project);
+                @endphp
                 {{-- Whole row is the link. Clicks that land on an inner control
                      (status picker, priority, assignees, action menu) are left
                      alone; everything else navigates. Ctrl/Cmd-click opens a tab. --}}
@@ -515,7 +523,7 @@
                     {{-- Status as clickable icon — opens hierarchical picker --}}
                     <div class="cu-col-status">
                         <div x-data="{ open: false }" class="cu-pill-wrap">
-                            <button type="button" @click="open = !open"
+                            <button type="button" @disabled(! $canEdit) @click="open = !open"
                                     class="cu-status-icon"
                                     title="{{ $statusMeta['label'] }}"
                                     data-kis-tone="{{ $statusMeta['tone'] ?? 'neutral' }}">
@@ -573,7 +581,7 @@
                     @if ($this->isColumnVisible('status'))
                         <div class="cu-col-status-badge">
                             <div x-data="{ open: false }" class="cu-pill-wrap">
-                                <button type="button"
+                                <button type="button" @disabled(! $canEdit)
                                         @click="open = !open"
                                         class="cu-status-badge"
                                         title="Ubah status {{ $statusMeta['label'] }}" :aria-expanded="open"
@@ -611,7 +619,7 @@
                     {{-- Priority as flag + text --}}
                     <div class="cu-col-priority">
                         <div x-data="{ open: false }" class="cu-pill-wrap">
-                            <button type="button" @click="open = !open"
+                            <button type="button" @disabled(! $canEdit) @click="open = !open"
                                     class="cu-flag-btn {{ $project->priority === 'low' || !$project->priority ? 'cu-flag-empty' : '' }}"
                                     title="Priority: {{ $priorityMeta['label'] }}"
                                     style="--p-color: {{ $priorityMeta['color'] }};">
@@ -642,7 +650,7 @@
                     @endphp
                     <div class="cu-col-assignees">
                         <div x-data="{ open: false }" class="cu-pill-wrap">
-                            <button type="button" @click="open = !open" class="cu-avatar-trigger" title="Manage assignees">
+                            <button type="button" @disabled(! $canEdit || auth()->user()->hasRole(['staff', 'client'])) @click="open = !open" class="cu-avatar-trigger" title="Manage assignees">
                                 <div class="cu-avatar-stack">
                                     @if ($project->pic)
                                         <div class="cu-avatar cu-avatar-pic" title="PIC: {{ $project->pic->name }}">
@@ -697,7 +705,7 @@
                     {{-- Department — inline editable like priority/status --}}
                     <div class="cu-col-department">
                         <div x-data="{ open: false }" class="cu-pill-wrap">
-                            <button type="button" @click="open = !open"
+                            <button type="button" @disabled(! auth()->user()?->isSuperAdmin()) @click="open = !open"
                                     class="cu-dept-trigger {{ $project->department ? '' : 'is-empty' }}"
                                     title="{{ $project->department ? 'Departemen: ' . $project->department->name : 'Pilih departemen' }}">
                                 @if ($project->department)
@@ -762,6 +770,7 @@
                             </button>
                             <div x-show="open" @click.outside="open = false" x-cloak class="cu-dropdown-panel cu-action-menu">
                                 <a href="{{ $this->viewUrl($project) }}" class="cu-action-item">View</a>
+                                @if ($canEdit)
                                 <a href="{{ $this->editUrl($project) }}" class="cu-action-item">Edit</a>
                                 <button
                                     type="button"
@@ -770,6 +779,7 @@
                                     class="cu-action-item cu-action-item-danger">
                                     Hapus
                                 </button>
+                                @endif
                             </div>
                         </div>
                     </div>
@@ -803,8 +813,8 @@
         // 'client' is intentionally read-only (changing client is a heavy operation, not a drag-drop).
         $kbDropMethod = match ($groupBy) {
             'priority'   => 'updatePriority',
-            'pic'        => 'updateProjectPic',
-            'department' => 'updateProjectDepartment',
+            'pic'        => auth()->user()?->hasRole(['staff', 'client']) ? null : 'updateProjectPic',
+            'department' => auth()->user()?->isSuperAdmin() ? 'updateProjectDepartment' : null,
             // 'sop' read-only: mengganti SOP = operasi destruktif (regenerate steps/tasks),
             // bukan operasi drag-drop. Sama seperti 'client'.
             'none', 'client', 'sop' => null,
@@ -873,7 +883,7 @@
                         @endphp
                         <article class="cu-kb-card"
                                  wire:key="kb-{{ $project->id }}-{{ $colId }}"
-                                 @if ($kbDropMethod)
+                                 @if ($kbDropMethod && \App\Filament\Resources\ProjectResource::canEdit($project))
                                     draggable="true"
                                     @dragstart="
                                         draggedId = {{ $project->id }};
@@ -1292,6 +1302,9 @@
 
                             <dt>Departemen</dt>
                             <dd>
+                                @if (! auth()->user()?->isSuperAdmin())
+                                    {{ $p->department?->name ?? 'Belum ditentukan' }}
+                                @else
                                 @php $deptOptions = $this->departmentOptions; @endphp
                                 <div class="cu-pv-edit" x-data="{ open: false }">
                                     <button type="button"
@@ -1354,6 +1367,7 @@
                                         @endif
                                     </div>
                                 </div>
+                                @endif
                             </dd>
 
                             <dt>Prioritas</dt>
@@ -1581,6 +1595,7 @@
                         </div>
 
                         {{-- Compose --}}
+                        @if (\App\Filament\Resources\ProjectResource::canEdit($p))
                         <form wire:submit.prevent="addNote" class="cu-pv-compose">
                             <div class="cu-pv-composer" x-data="{ focused: false }" :class="{ 'is-focused': focused }">
                                 <textarea
@@ -1635,6 +1650,7 @@
                                 <span class="cu-pv-form-error">{{ $message }}</span>
                             @enderror
                         </form>
+                        @endif
 
                         {{-- List --}}
                         <div class="cu-pv-notes-list">

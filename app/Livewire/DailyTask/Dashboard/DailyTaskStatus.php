@@ -189,7 +189,7 @@ class DailyTaskStatus extends ChartWidget
     protected function getStatusData(): array
     {
         // Base query dengan date filter
-        $query = DailyTask::whereBetween('task_date', [
+        $query = DailyTask::inProjectWorkspace(auth()->user())->whereBetween('task_date', [
             $this->fromDate->format('Y-m-d'),
             $this->toDate->format('Y-m-d')
         ]);
@@ -269,7 +269,7 @@ class DailyTaskStatus extends ChartWidget
     // Method untuk mendapatkan total tasks
     protected function getTotalTasks(): int
     {
-        $query = DailyTask::whereBetween('task_date', [
+        $query = DailyTask::inProjectWorkspace(auth()->user())->whereBetween('task_date', [
             $this->fromDate->format('Y-m-d'),
             $this->toDate->format('Y-m-d')
         ]);

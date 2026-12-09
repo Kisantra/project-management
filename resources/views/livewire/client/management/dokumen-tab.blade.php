@@ -1,50 +1,6 @@
 {{-- resources/views/livewire/client/management/dokumen-tab.blade.php --}}
 
 <div class="space-y-6">
-    <style>
-        .document-row-missing {
-            background-color: rgba(249, 250, 251, 0.88);
-            background-image: repeating-linear-gradient(
-                135deg,
-                rgba(148, 163, 184, 0.18) 0,
-                rgba(148, 163, 184, 0.18) 1px,
-                transparent 1px,
-                transparent 10px
-            );
-        }
-        .document-row-missing:hover {
-            border-color: rgba(8, 145, 178, 0.45);
-            background-color: rgba(236, 254, 255, 0.72);
-        }
-        .document-row-missing::before {
-            content: "";
-            position: absolute;
-            inset: 0;
-            z-index: 0;
-            pointer-events: none;
-            background: rgba(107, 114, 128, 0.08);
-            transition: background-color 180ms ease;
-        }
-        .document-row-missing:hover::before { background: rgba(8, 145, 178, 0.10); }
-        .document-row-missing > * { position: relative; z-index: 1; }
-        .dark .document-row-missing {
-            background-color: rgba(17, 24, 39, 0.48);
-            background-image: repeating-linear-gradient(
-                135deg,
-                rgba(148, 163, 184, 0.13) 0,
-                rgba(148, 163, 184, 0.13) 1px,
-                transparent 1px,
-                transparent 10px
-            );
-        }
-        .dark .document-row-missing:hover {
-            border-color: rgba(34, 211, 238, 0.42);
-            background-color: rgba(22, 78, 99, 0.28);
-        }
-        .dark .document-row-missing::before { background: rgba(75, 85, 99, 0.18); }
-        .dark .document-row-missing:hover::before { background: rgba(34, 211, 238, 0.12); }
-    </style>
-
     @php
         $legalDocuments              = collect($checklist);
         $additionalDocumentsCollection = collect($additionalDocuments);
@@ -80,36 +36,36 @@
         <div class="flex flex-col divide-y divide-slate-100 border-b border-slate-100 dark:divide-slate-800 dark:border-slate-800 lg:flex-row lg:divide-x lg:divide-y-0">
             <div class="flex items-center gap-2 px-4 py-3">
                 <span class="text-xl font-bold tabular-nums text-slate-900 dark:text-white">{{ $totalDocuments }}</span>
-                <span class="text-xs text-slate-400">dokumen</span>
+                <span class="text-xs text-slate-600 dark:text-slate-400">dokumen</span>
             </div>
             <div class="flex items-center gap-2 px-4 py-3">
                 <span class="h-2 w-2 rounded-full bg-cyan-500"></span>
                 <span class="text-sm font-semibold tabular-nums text-slate-700 dark:text-slate-300">{{ $validTotal }}</span>
-                <span class="text-xs text-slate-400">valid</span>
+                <span class="text-xs text-slate-600 dark:text-slate-400">valid</span>
             </div>
             <div class="flex items-center gap-2 px-4 py-3">
                 <span class="h-2 w-2 rounded-full bg-amber-400"></span>
                 <span class="text-sm font-semibold tabular-nums text-slate-700 dark:text-slate-300">{{ $pendingTotal }}</span>
-                <span class="text-xs text-slate-400">review</span>
+                <span class="text-xs text-slate-600 dark:text-slate-400">menunggu review</span>
             </div>
             <div class="flex items-center gap-2 px-4 py-3">
                 <span class="h-2 w-2 rounded-full bg-slate-300 dark:bg-slate-600"></span>
                 <span class="text-sm font-semibold tabular-nums text-slate-700 dark:text-slate-300">{{ $needUploadTotal }}</span>
-                <span class="text-xs text-slate-400">perlu upload</span>
+                <span class="text-xs text-slate-600 dark:text-slate-400">perlu diunggah</span>
             </div>
             <div class="flex min-w-0 flex-1 items-center gap-2.5 px-4 py-3">
                 <div class="h-1 flex-1 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
                     <div class="h-full rounded-full bg-cyan-500 transition-all duration-700" style="width: {{ $completePct }}%"></div>
                 </div>
-                <span class="shrink-0 text-[11px] font-semibold tabular-nums text-slate-400">{{ $completePct }}%</span>
+                <span class="shrink-0 text-[11px] font-semibold tabular-nums text-slate-600 dark:text-slate-400">{{ $completePct }}%</span>
             </div>
         </div>
 
         {{-- Header + action buttons --}}
         <div class="flex flex-col gap-2 border-b border-slate-100 bg-white px-4 py-3 dark:border-slate-800 dark:bg-slate-900 sm:flex-row sm:items-center sm:justify-between">
             <div>
-                <h3 class="text-sm font-semibold text-slate-900 dark:text-white">Dokumen Client</h3>
-                <p class="text-xs text-slate-400">Kelola dokumen legal, grup persyaratan, dan dokumen pendukung.</p>
+                <h3 class="text-sm font-semibold text-slate-900 dark:text-white">Dokumen klien</h3>
+                <p class="text-xs text-slate-600 dark:text-slate-400">Kelola dokumen legal, grup persyaratan, dan dokumen pendukung.</p>
             </div>
             <div class="flex flex-wrap items-center gap-2">
                 <x-filament::button wire:click="openCreateGroupModal" size="sm" color="gray" icon="heroicon-o-folder-plus">
@@ -200,7 +156,7 @@
                 </div>
             </div>
             @empty
-            <div class="px-4 py-10 text-center text-sm text-slate-400">Tidak ada dokumen legal wajib.</div>
+            <div class="px-4 py-10 text-center text-sm text-slate-600 dark:text-slate-400">Tidak ada dokumen legal wajib.</div>
             @endforelse
         </div>
 
@@ -295,7 +251,7 @@
                         <div class="h-1 w-20 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
                             <div class="h-full rounded-full bg-violet-500 transition-all duration-500" style="width: {{ $groupPct }}%"></div>
                         </div>
-                        <span class="text-[11px] font-semibold tabular-nums text-slate-400">{{ $groupFulfilled }}/{{ $groupTotal }}</span>
+                        <span class="text-[11px] font-semibold tabular-nums text-slate-600 dark:text-slate-400">{{ $groupFulfilled }}/{{ $groupTotal }}</span>
                     </div>
 
                     {{-- Actions (stop propagation so click doesn't toggle) --}}
@@ -382,7 +338,7 @@
                     </div>
                     @empty
                     <div class="px-14 py-6 text-center">
-                        <p class="mb-3 text-sm text-slate-400">Grup ini belum memiliki persyaratan.</p>
+                        <p class="mb-3 text-sm text-slate-600 dark:text-slate-400">Grup ini belum memiliki persyaratan.</p>
                         <x-filament::button wire:click="openRequirementModalForGroup({{ $group->id }})" size="sm" color="gray" icon="heroicon-o-plus">
                             Tambah Persyaratan ke Grup
                         </x-filament::button>
@@ -397,7 +353,7 @@
                     <x-heroicon-o-folder-plus class="h-6 w-6 text-violet-400" />
                 </div>
                 <p class="text-sm font-medium text-slate-600 dark:text-slate-400">Belum ada grup persyaratan</p>
-                <p class="mt-1 text-xs text-slate-400">Buat grup untuk mengorganisir persyaratan seperti SPD2K atau SPT Tahunan</p>
+                <p class="mt-1 text-xs text-slate-600 dark:text-slate-400">Buat grup untuk mengorganisir persyaratan seperti SPD2K atau SPT Tahunan</p>
                 <x-filament::button wire:click="openCreateGroupModal" size="sm" color="gray" icon="heroicon-o-folder-plus" class="mt-4">
                     Buat Grup Pertama
                 </x-filament::button>
@@ -487,7 +443,7 @@
             </div>
             @empty
             <div class="px-4 py-8 text-center">
-                <p class="text-sm text-slate-400">
+                <p class="text-sm text-slate-600 dark:text-slate-400">
                     @if($groupsCollection->count() > 0)
                         Semua persyaratan sudah diorganisir dalam grup.
                     @else
@@ -556,7 +512,7 @@
             </div>
             @empty
             <div class="px-4 py-12 text-center">
-                <p class="mb-3 text-sm text-slate-400">Belum ada dokumen tambahan.</p>
+                <p class="mb-3 text-sm text-slate-600 dark:text-slate-400">Belum ada dokumen tambahan.</p>
                 <x-filament::button wire:click="openUploadModal(null, true)" size="sm" color="gray" icon="heroicon-o-plus">
                     Tambah Dokumen Pertama
                 </x-filament::button>

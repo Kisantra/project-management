@@ -112,7 +112,7 @@
                             </div>
 
                             <!-- Action Buttons -->
-                            @if (!auth()->user()->hasRole(['staff', 'client']))
+                            @if ($this->canReviewDocument())
                             <div class="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
                                 <!-- Approve All Button - hanya tampil jika ada dokumen yang diupload -->
                                 @if ($document->submittedDocuments->count() > 0)
@@ -186,6 +186,7 @@
                 @endif
             </div>
 
+            @if ($this->canEditDocument())
             <!-- Upload Section -->
             <div class="bg-white dark:bg-gray-800 rounded-xl shadow-sm ring-1 ring-gray-100 dark:ring-gray-700">
                 <div class="px-4 sm:px-6 py-4 sm:py-5">
@@ -211,6 +212,8 @@
                     </form>
                 </div>
             </div>
+
+            @endif
 
             <!-- Document History -->
             @if ($document->submittedDocuments->count() > 0)
@@ -613,7 +616,7 @@
             x-data="{ showCommentForm: false }">
             <!-- Comment Toggle Button -->
             <div class="px-4 py-2 border-b border-gray-100 dark:border-gray-700">
-                <button @click="showCommentForm = !showCommentForm"
+                <button @disabled(! $this->canEditDocument()) @click="showCommentForm = !showCommentForm"
                     class="w-full flex items-center justify-center gap-2 py-1.5 text-sm font-medium text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white transition-colors">
                     <div class="flex items-center gap-2" x-show="!showCommentForm">
                         <x-heroicon-m-chat-bubble-left-right class="w-4 h-4" />

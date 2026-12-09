@@ -1,61 +1,15 @@
 <div class="space-y-6">
-    {{-- Header Section --}}
-    <div
-        class="flex items-center justify-between rounded-2xl bg-gradient-to-r from-gray-50 to-gray-100 p-6 dark:from-gray-800 dark:to-gray-900">
-        <div>
-            <h2 class="text-2xl font-bold text-gray-900 dark:text-white">
-                Kewajiban Pajak & Deadline
-            </h2>
-            <p class="mt-1 text-sm text-gray-600 dark:text-gray-400">
-                Monitor kepatuhan pelaporan pajak untuk {{ $client->name }}
-            </p>
-        </div>
+    <header class="client-panel-heading">
+        <h2>Kewajiban pajak</h2>
+        <x-filament::button tag="a" :href="route('filament.admin.resources.tax-reports.create')" wire:navigate icon="heroicon-o-plus">Tambah kewajiban</x-filament::button>
+    </header>
 
-        <a href="{{ route('filament.admin.resources.tax-reports.view', ['record' => $client->id]) }}" wire:navigate>
-            <x-filament::button icon="heroicon-o-plus" size="lg">
-                Tambah Kewajiban
-            </x-filament::button>
-        </a>
-    </div>
-
-    {{-- Stats Cards --}}
-    <div class="grid grid-cols-1 gap-4 sm:grid-cols-4">
-        @php
-        $totalObligations = count($obligations);
-        $completedObligations = collect($obligations)->where('status', 'Selesai')->count();
-        $pendingObligations = collect($obligations)->where('status', 'Pending')->count();
-        $tinggiPriority = collect($obligations)->where('priority', 'Tinggi')->count();
-
-        $stats = [
-        ['label' => 'Total Kewajiban', 'value' => $totalObligations, 'icon' => 'heroicon-o-document-text'],
-        ['label' => 'Selesai', 'value' => $completedObligations, 'icon' => 'heroicon-o-check-circle', 'color' =>
-        'text-green-600 dark:text-green-400'],
-        ['label' => 'Pending', 'value' => $pendingObligations, 'icon' => 'heroicon-o-clock', 'color' => 'text-yellow-600
-        dark:text-yellow-400'],
-        ['label' => 'Prioritas Tinggi', 'value' => $tinggiPriority, 'icon' => 'heroicon-o-exclamation-circle', 'color'
-        => 'text-red-600 dark:text-red-400'],
-        ];
-        @endphp
-
-        @foreach($stats as $stat)
-        <div class="rounded-xl bg-white p-5 shadow-sm dark:bg-gray-800">
-            <div class="flex items-center justify-between">
-                <div>
-                    <p class="text-sm font-medium text-gray-600 dark:text-gray-400">
-                        {{ $stat['label'] }}
-                    </p>
-                    <p class="mt-1 text-3xl font-bold text-gray-900 dark:text-white">
-                        {{ $stat['value'] }}
-                    </p>
-                </div>
-                <div class="flex h-12 w-12 items-center justify-center rounded-lg bg-gray-100 dark:bg-gray-700">
-                    <x-filament::icon :icon="$stat['icon']"
-                        class="h-6 w-6 {{ $stat['color'] ?? 'text-gray-600 dark:text-gray-400' }}" />
-                </div>
-            </div>
-        </div>
-        @endforeach
-    </div>
+    <x-client-management.stat-strip :items="[
+            'Total kewajiban' => count($obligations),
+            'Selesai' => collect($obligations)->where('status', 'Selesai')->count(),
+            'Menunggu' => collect($obligations)->where('status', 'Pending')->count(),
+            'Prioritas tinggi' => collect($obligations)->where('priority', 'Tinggi')->count(),
+        ]" />
 
     {{-- Obligations Table --}}
     <div class="overflow-hidden rounded-2xl bg-white shadow-sm dark:bg-gray-800">
@@ -303,14 +257,12 @@
                 Belum ada kewajiban pajak
             </h3>
             <p class="mt-2 text-sm text-gray-600 dark:text-gray-400">
-                Tambahkan laporan pajak untuk mulai melacak kewajiban compliance.
+                Kewajiban akan muncul setelah laporan pajak klien memuat faktur atau data PPh 21.
             </p>
             <div class="mt-8">
-                <a href="{{ route('filament.admin.resources.tax-reports.create') }}" wire:navigate>
-                    <x-filament::button icon="heroicon-o-plus" size="lg">
-                        Tambah Kewajiban Pertama
-                    </x-filament::button>
-                </a>
+                <x-filament::button tag="a" :href="route('filament.admin.resources.tax-reports.create')" wire:navigate icon="heroicon-o-plus">
+                    Tambah kewajiban pertama
+                </x-filament::button>
             </div>
         </td>
     </tr>

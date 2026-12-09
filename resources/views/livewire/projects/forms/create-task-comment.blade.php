@@ -1,5 +1,6 @@
 <div class="space-y-4">
-    <!-- Comment Form at the top -->
+    @php $canComment = \App\Filament\Resources\ProjectResource::canEdit($task->projectStep->project); @endphp
+    @if ($canComment)
     <div class="bg-white rounded-lg p-4 shadow-sm border border-gray-200">
         <form wire:submit="createComment">
             {{ $this->commentForm }}
@@ -11,6 +12,8 @@
             </div>
         </form>
     </div>
+
+    @endif
 
     <!-- Existing Comments -->
     <div class="space-y-4">
@@ -46,6 +49,7 @@
 
                         <!-- Reply Button -->
                         <div class="mt-3 flex items-center gap-4 border-t border-gray-100 pt-2">
+                            @if ($canComment)
                             <button wire:click="toggleReplyForm({{ $comment->id }})" type="button"
                                 class="inline-flex items-center gap-1.5 text-sm text-gray-500 hover:text-gray-900">
                                 <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 20 20"
@@ -56,11 +60,12 @@
                                 </svg>
                                 Balas
                             </button>
+                            @endif
                         </div>
                     </div>
 
                     <!-- Reply Form -->
-                    @if($showReplyForm === $comment->id)
+                    @if($canComment && $showReplyForm === $comment->id)
                     <div class="ml-4">
                         <form wire:submit="replyToComment({{ $comment->id }})">
                             <div class="bg-gray-50 rounded-lg p-3 border border-gray-200">

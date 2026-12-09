@@ -12,7 +12,7 @@ use Livewire\Attributes\Url;
 /**
  * Operations dashboard with project and tax analysis, deadlines and recent activity.
  *
- * Scope "kantor" (everything) or "saya" (the user's own clients, projects and
+ * Scope "kantor" (the visible workspace) or "saya" (the user's own clients, projects and
  * tasks), kept in ?lingkup=. The header and priority cards render here;
  * every other block is a lazy App\Livewire\Dashboard\Home\Section keyed by
  * scope, so switching scope reloads them.
@@ -26,7 +26,7 @@ class Dashboard extends BaseDashboard
     protected ?string $heading = '';
 
     /**
-     * The tax and team blocks show every client's data. They keep the path
+     * The tax and team blocks summarize the user's workspace. They keep the path
      * permissions of the pages they replaced (Dashboard Pajak, Project
      * Dashboard): grant a permission covering one of these paths on /peran-izin.
      */
@@ -64,6 +64,7 @@ class Dashboard extends BaseDashboard
         $now = Carbon::now();
 
         return [
+            'workspace' => $user->activeWorkspace(),
             'greeting' => match (true) {
                 $now->hour >= 5 && $now->hour < 12 => 'Selamat pagi',
                 $now->hour >= 12 && $now->hour < 15 => 'Selamat siang',
@@ -74,6 +75,7 @@ class Dashboard extends BaseDashboard
             'dateLabel' => self::dateLabel($now),
             'home' => HomeDashboard::for($user, $this->scope)->actions($canSeeTax),
             'canSeeTax' => $canSeeTax,
+            'canSeeProjects' => ! $user->departmentBlocks('projects'),
             'canSeeTeam' => $this->scope === HomeDashboard::SAYA || self::canSeeTeam($user),
         ];
     }

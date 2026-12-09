@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -50,6 +51,32 @@ class UserActivity extends Model
     }
 
     // Scopes
+    public function scopeVisibleTo(Builder $query, ?User $user): Builder
+    {
+        if (! $user?->hasProjectWorkspace()) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        $projects = Project::readableByStaff($user)->select('id');
+
+        return $query->where(fn ($rows) => $rows->where(fn ($projectRows) => $projectRows->whereIn('project_id', $projects)
+                ->where(fn ($type) => $type->whereNull('actionable_type')->orWhere('actionable_type', '<>', CalendarEvent::class)))
+            ->orWhere(fn ($events) => $events->where('actionable_type', CalendarEvent::class)
+                ->where(fn ($q) => $q->whereNull('project_id')->orWhereIn('project_id', $projects))
+                ->whereIn('actionable_id', CalendarEvent::visibleTo($user)->select('id')))
+            ->orWhere(fn ($legacy) => $legacy->whereNull('project_id')->where(fn ($subjects) => $subjects
+                ->where(fn ($q) => $q->where('actionable_type', Project::class)->whereIn('actionable_id', $projects))
+                ->orWhere(fn ($q) => $q->where('actionable_type', SubmittedDocument::class)
+                    ->whereIn('actionable_id', SubmittedDocument::whereHas('requiredDocument.projectStep',
+                        fn ($step) => $step->whereIn('project_id', $projects))->select('id')))
+                ->orWhere(fn ($q) => $q->where(fn ($type) => $type
+                    ->whereNull('actionable_type')
+                    ->orWhereNotIn('actionable_type', [Project::class, SubmittedDocument::class, CalendarEvent::class]))
+                    ->where('action', 'not like', 'project%')
+                    ->whereIn('user_id', $user->activeWorkspace()?->members()->select('users.id')
+                        ?? User::whereKey($user->id)->select('id'))))));
+    }
+
     public function scopeForUser($query, $userId)
     {
         return $query->where('user_id', $userId);

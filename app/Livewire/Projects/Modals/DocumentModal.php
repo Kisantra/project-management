@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Projects\Modals;
 
+use App\Support\Access\WorkspaceNotification;
 use App\Models\Comment;
 use App\Models\RequiredDocument;
 use App\Models\SubmittedDocument;
@@ -12,6 +13,7 @@ use Filament\Forms\Contracts\HasForms;
 use Filament\Forms\Form;
 use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\Storage;
+use App\Livewire\Projects\Concerns\AuthorizesProjectDocument;
 use Livewire\Component;
 use Illuminate\Support\Str;
 use Asmit\FilamentMention\Forms\Components\RichMentionEditor;
@@ -20,6 +22,8 @@ use File;
 
 class DocumentModal extends Component implements HasForms
 {
+    use AuthorizesProjectDocument;
+
     use InteractsWithForms;
 
     /**
@@ -82,6 +86,7 @@ class DocumentModal extends Component implements HasForms
     public function mount(RequiredDocument $document): void
     {
         $this->document = $document;
+        $this->authorizeDocumentView();
         $this->uploadFileForm->fill();
         $this->createCommentForm->fill();
         $this->rejectionForm->fill();
@@ -102,6 +107,10 @@ class DocumentModal extends Component implements HasForms
      */
     public function calculateOverallStatus(): void
     {
+        if (! $this->canEditDocument()) {
+            $this->overallStatus = $this->document->status;
+            return;
+        }
         $submissions = $this->document->submittedDocuments;
 
         if ($submissions->count() === 0) {
@@ -256,6 +265,8 @@ class DocumentModal extends Component implements HasForms
 
     public function approveAllDocuments(): void
     {
+        abort_unless($this->canReviewDocument(), 403);
+
         try {
             // Get all documents except rejected ones
             $documents = $this->document->submittedDocuments()
@@ -353,9 +364,13 @@ class DocumentModal extends Component implements HasForms
      */
     public function saveDocumentNotes(): void
     {
+        abort_unless($this->canEditDocument(), 403);
+
         if (!$this->previewingDocument) {
             return;
         }
+
+        $this->ensureOwnSubmission($this->previewingDocument);
 
         try {
             $data = $this->documentNotesForm->getState();
@@ -468,7 +483,7 @@ class DocumentModal extends Component implements HasForms
         ?string $notificationAction = null
     ): void {
         // Create the notification
-        $notification = Notification::make()
+        $notification = WorkspaceNotification::forProject($this->document->projectStep->project_id)
                     ->title($title)
                     ->body($body)
                     ->icon($this->getNotificationIcon($type, $notificationAction))
@@ -503,8 +518,7 @@ class DocumentModal extends Component implements HasForms
         foreach ($projectUsers as $user) {
             $notification->icon($this->getNotificationIcon($type, $notificationAction))
                 ->color($type)
-                ->sendToDatabase($user)
-                ->broadcast($user);
+                ->deliver($user, broadcast: true);
         }
 
         // Send UI notification to current user
@@ -529,6 +543,8 @@ class DocumentModal extends Component implements HasForms
      */
     public function uploadDocument(): void
     {
+        abort_unless($this->canEditDocument(), 403);
+
         $data = $this->uploadFileForm->getState();
 
         // Check if document is an array (multiple files)
@@ -591,6 +607,9 @@ class DocumentModal extends Component implements HasForms
      */
     public function viewDocument(SubmittedDocument $submission): void
     {
+        $this->authorizeDocumentView();
+        $this->ensureOwnSubmission($submission);
+
         $this->previewingDocument = $submission;
         $this->previewUrl = Storage::disk('public')->url($submission->file_path);
 
@@ -602,7 +621,7 @@ class DocumentModal extends Component implements HasForms
         // Only update status if:
         // 1. The document is in 'uploaded' status
         // 2. The user is not a staff or client
-        if ($submission->status === 'uploaded' && !auth()->user()->hasRole(['staff', 'client'])) {
+        if ($submission->status === 'uploaded' && $this->canReviewDocument()) {
             // Change status to pending_review
             $oldStatus = $submission->status;
             $submission->status = 'pending_review';
@@ -625,7 +644,9 @@ class DocumentModal extends Component implements HasForms
 
     public function downloadDocument($documentId)
     {
-        $document = SubmittedDocument::find($documentId);
+        $this->authorizeDocumentView();
+
+        $document = $this->document->submittedDocuments()->find($documentId);
         if ($document) {
             return Storage::disk('public')->download($document->file_path);
         }
@@ -636,6 +657,8 @@ class DocumentModal extends Component implements HasForms
      */
     public function downloadAllDocuments()
     {
+        $this->authorizeDocumentView();
+
         try {
             $documents = $this->document->submittedDocuments;
 
@@ -778,6 +801,9 @@ class DocumentModal extends Component implements HasForms
      */
     public function updateDocumentStatus(SubmittedDocument $submission, string $status): void
     {
+        abort_unless($this->canReviewDocument(), 403);
+        $this->ensureOwnSubmission($submission);
+
         try {
             if ($status === 'rejected') {
                 $this->openRejectionModal($submission);
@@ -873,6 +899,9 @@ class DocumentModal extends Component implements HasForms
      */
     public function openRejectionModal(SubmittedDocument $document): void
     {
+        abort_unless($this->canReviewDocument(), 403);
+        $this->ensureOwnSubmission($document);
+
         $this->documentBeingRejected = $document;
 
         // Reset rejection form
@@ -887,9 +916,13 @@ class DocumentModal extends Component implements HasForms
      */
     public function submitRejection(): void
     {
+        abort_unless($this->canReviewDocument(), 403);
+
         if (!$this->documentBeingRejected) {
             return;
         }
+
+        $this->ensureOwnSubmission($this->documentBeingRejected);
 
         // Validate rejection reason
         $this->validate([
@@ -982,6 +1015,8 @@ class DocumentModal extends Component implements HasForms
      */
     public function addComment(): void
     {
+        abort_unless($this->canEditDocument(), 403);
+
         $data = $this->createCommentForm->getState();
 
         $this->validate([
@@ -991,7 +1026,7 @@ class DocumentModal extends Component implements HasForms
         try {
             if ($this->editingCommentId) {
                 // Update existing comment
-                $comment = Comment::findOrFail($this->editingCommentId);
+                $comment = $this->document->comments()->findOrFail($this->editingCommentId);
 
                 if ($comment->user_id !== auth()->id()) {
                     throw new \Exception('Unauthorized action.');
@@ -1042,8 +1077,10 @@ class DocumentModal extends Component implements HasForms
 
     public function editComment(int $commentId): void
     {
+        abort_unless($this->canEditDocument(), 403);
+
         try {
-            $comment = Comment::findOrFail($commentId);
+            $comment = $this->document->comments()->findOrFail($commentId);
 
             // Ensure user can only edit their own comments
             if ($comment->user_id !== auth()->id()) {
@@ -1068,8 +1105,10 @@ class DocumentModal extends Component implements HasForms
 
     public function deleteComment(int $commentId): void
     {
+        abort_unless($this->canEditDocument(), 403);
+
         try {
-            $comment = Comment::findOrFail($commentId);
+            $comment = $this->document->comments()->findOrFail($commentId);
 
             // Ensure user can only delete their own comments
             if ($comment->user_id !== auth()->id()) {
@@ -1091,8 +1130,10 @@ class DocumentModal extends Component implements HasForms
      */
     public function removeDocument(int $documentId): void
     {
+        abort_unless($this->canEditDocument(), 403);
+
         try {
-            $submission = SubmittedDocument::findOrFail($documentId);
+            $submission = $this->document->submittedDocuments()->findOrFail($documentId);
 
             // Store document info for notification
             $documentName = basename($submission->file_path);

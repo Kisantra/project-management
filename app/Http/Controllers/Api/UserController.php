@@ -6,13 +6,15 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\UserResource;
 use App\Models\User;
 use Illuminate\Http\Request;
-use Carbon\Carbon;
+use App\Models\Project;
+use App\Support\Access\WorkspaceAuditActivity;
 
 class UserController extends Controller
 {
     public function __construct()
     {
         $this->middleware(function ($request, $next) {
+            abort_unless($request->user()?->hasProjectWorkspace(), 403);
             $request->headers->set('Accept', 'application/json');
             return $next($request);
         });
@@ -28,26 +30,7 @@ class UserController extends Controller
                 'per_page' => 'nullable|integer|min:1|max:100'
             ]);
 
-            $query = User::with([
-                'roles', 
-                'userClients.client', 
-                'userProjects.project', 
-                'submittedDocuments', 
-                'comments',
-            ]);
-
-            // Add activities with date filtering
-            $query->with(['activities' => function($query) use ($request) {
-                if ($request->has('start_date')) {
-                    $query->whereDate('created_at', '>=', $request->start_date);
-                }
-                if ($request->has('end_date')) {
-                    $query->whereDate('created_at', '<=', $request->end_date);
-                }
-                $query->latest(); // Order by most recent first
-            }]);
-
-            $users = $query->get();
+            $users = User::with($this->relations($request))->get();
 
             if ($users->isEmpty()) {
                 return response()->json([
@@ -68,12 +51,11 @@ class UserController extends Controller
                 'success' => false,
                 'message' => 'Error retrieving user data',
                 'error' => $e->getMessage(),
-                'trace' => $e->getTraceAsString()
             ], 500)->header('Content-Type', 'application/json');
         }
     }
 
-    public function detail(Request $request, User $user = null)
+    public function detail(Request $request, ?User $user = null)
     {
         try {
             // Validate parameters
@@ -105,23 +87,8 @@ class UserController extends Controller
                 ], 404)->header('Content-Type', 'application/json');
             }
 
-            // Load basic relationships
-            $user->load(['roles', 'userClients.client', 'userProjects.project', 'submittedDocuments', 'comments']);
-            
-            // Load activities with date filtering and causer_id filter
-            $user->load(['activities' => function($query) use ($request, $user) {
-                $query->where('causer_id', $user->id)  // Only get activities performed by this user
-                      ->where('causer_type', 'App\Models\User');
-                      
-                if ($request->has('start_date')) {
-                    $query->whereDate('created_at', '>=', $request->start_date);
-                }
-                if ($request->has('end_date')) {
-                    $query->whereDate('created_at', '<=', $request->end_date);
-                }
-                $query->latest();
-            }]);
-            
+            $user->load($this->relations($request));
+
             return response()->json([
                 'success' => true,
                 'message' => 'User details retrieved successfully',
@@ -135,5 +102,22 @@ class UserController extends Controller
                 'error' => $e->getMessage()
             ], 500)->header('Content-Type', 'application/json');
         }
+    }
+
+    private function relations(Request $request): array
+    {
+        $projects = Project::readableByStaff($request->user())->select('projects.id');
+        $activities = WorkspaceAuditActivity::query($request->user())->select('activity_log.id');
+
+        return [
+            'roles', 'userClients', 'comments',
+            'userProjects' => fn ($rows) => $rows->whereIn('project_id', $projects)->with('project.client'),
+            'submittedDocuments' => fn ($rows) => $rows->whereHas('requiredDocument.projectStep',
+                fn ($steps) => $steps->whereIn('project_id', $projects)),
+            'activities' => fn ($rows) => $rows->whereIn('activity_log.id', $activities)
+                ->when($request->filled('start_date'), fn ($q) => $q->whereDate('created_at', '>=', $request->start_date))
+                ->when($request->filled('end_date'), fn ($q) => $q->whereDate('created_at', '<=', $request->end_date))
+                ->latest(),
+        ];
     }
 }

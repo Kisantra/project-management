@@ -66,7 +66,7 @@ class ProjectReportChart extends ApexChartWidget
                 $displayFormat = 'M d';
         }
 
-        $projectData = Project::select(
+        $projectData = Project::readableByStaff(auth()->user())->select(
             DB::raw('DATE_FORMAT(updated_at, "' . $groupFormat . '") as time_period'),
             DB::raw('COUNT(*) as count')
         )

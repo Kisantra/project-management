@@ -11,7 +11,6 @@ use App\Models\User;
 use App\Models\UserActivity;
 use App\Services\CalendarService;
 use App\Services\TaxDeadlineService;
-use App\Support\Access\PathPermission;
 use Carbon\Carbon;
 use DateTimeImmutable;
 use Carbon\CarbonImmutable;
@@ -89,12 +88,17 @@ class Index extends Page implements HasForms
 
     public static function shouldRegisterNavigation(): bool
     {
-        return auth()->user()->can('kalender.*');
+        return static::canAccess();
     }
 
     public static function canAccess(): bool
     {
-        return auth()->user()->can('kalender.*');
+        return auth()->user()?->canOpenCalendar() ?? false;
+    }
+
+    public function hydrate(): void
+    {
+        abort_unless(static::canAccess(), 403);
     }
 
     public function mount(): void
@@ -111,7 +115,7 @@ class Index extends Page implements HasForms
 
         // Deep link from a notification or the dashboard: open the record straight away,
         // in edit mode when asked for (?edit=1) and allowed.
-        $linkedEvent = $this->selectedId ? CalendarEvent::find($this->selectedId) : null;
+        $linkedEvent = $this->selectedId ? CalendarEvent::visibleTo(auth()->user())->find($this->selectedId) : null;
         if ($linkedEvent) {
             $this->cursor = $linkedEvent->starts_at->toDateString();
             $this->panelOpen = true;
@@ -213,7 +217,7 @@ class Index extends Page implements HasForms
     /** Inline change of the kind from the record panel's pill. */
     public function setKind(int $id, string $kind): void
     {
-        $event = CalendarEvent::findOrFail($id);
+        $event = CalendarEvent::visibleTo(auth()->user())->findOrFail($id);
 
         if (! $event->canBeManagedBy(auth()->user()) || ! array_key_exists($kind, CalendarEvent::KINDS)) {
             return;
@@ -268,7 +272,7 @@ class Index extends Page implements HasForms
             Forms\Components\Section::make('Peserta dan pengingat')->icon('heroicon-o-users')
                 ->compact()->collapsed()->extraAttributes(['class' => 'ag-disclosure'])->schema([
                     Forms\Components\Select::make('participants')->label('Undang peserta')->multiple()->native(false)
-                        ->searchable()->options(fn () => $this->participantOptions())->placeholder('Cari anggota tim')
+                        ->searchable()->options(fn (Forms\Get $get) => $this->participantOptions($get('project_id')))->placeholder('Cari anggota tim')
                         ->helperText('Pembuat agenda otomatis menjadi peserta.'),
                     Forms\Components\Select::make('reminders')->label('Ingatkan peserta')->multiple()->native(false)
                         ->options(CalendarEvent::REMINDER_OPTIONS)->placeholder('Tanpa pengingat'),
@@ -282,19 +286,24 @@ class Index extends Page implements HasForms
                         ->options(fn () => Client::query()->where('status', 'Active')->orderBy('name')->pluck('name', 'id'))
                         ->placeholder('Pilih klien')->live()->afterStateUpdated(fn (Forms\Set $set) => $set('project_id', null)),
                     Forms\Components\Select::make('project_id')->label('Proyek')->native(false)->searchable()
-                        ->options(fn (Forms\Get $get) => Project::query()
+                        ->options(fn (Forms\Get $get) => Project::readableByStaff(auth()->user())
                             ->when($get('client_id'), fn ($q, $id) => $q->where('client_id', $id))
                             ->whereNotIn('status', ['completed', 'canceled'])
                             ->orderBy('name')->limit(200)->pluck('name', 'id'))
-                        ->placeholder('Pilih proyek'),
+                        ->live()->placeholder('Pilih proyek'),
                     Forms\Components\Textarea::make('description')->label('Catatan')->rows(2)->autosize()
                         ->placeholder('Topik pembahasan atau dokumen yang perlu dibawa')->columnSpanFull(),
                 ]),
         ];
     }
 
-    protected function participantOptions(): array
+    protected function participantOptions(?int $projectId = null): array
     {
+        if ($projectId) {
+            $project = Project::readableByStaff(auth()->user())->find($projectId);
+            return $project ? app(CalendarService::class)->projectParticipants($project)->pluck('name', 'id')->all() : [];
+        }
+
         return User::query()
             ->where(fn ($q) => $q->where('status', 'active')->orWhereNull('status'))
             ->whereDoesntHave('roles', fn ($r) => $r->where('name', 'client'))
@@ -373,6 +382,8 @@ class Index extends Page implements HasForms
 
     public function open(int $id, ?string $date = null): void
     {
+        abort_unless(CalendarEvent::visibleTo(auth()->user())->whereKey($id)->exists(), 404);
+
         if ($date && $this->isCalendarDate($date)) {
             $this->cursor = $date;
         }
@@ -392,7 +403,7 @@ class Index extends Page implements HasForms
     /** The record's own card becomes the form, in place. */
     public function startEdit(): void
     {
-        $event = $this->selectedId ? CalendarEvent::with(['participants', 'reminders'])->find($this->selectedId) : null;
+        $event = $this->selectedId ? CalendarEvent::visibleTo(auth()->user())->with(['participants', 'reminders'])->find($this->selectedId) : null;
 
         if (! $event || ! $event->canBeManagedBy(auth()->user())) {
             Notification::make()->title('Hanya pembuat acara atau manajer yang bisa mengubahnya')->warning()->send();
@@ -412,7 +423,7 @@ class Index extends Page implements HasForms
 
     public function update(CalendarService $service): void
     {
-        $event = $this->selectedId ? CalendarEvent::find($this->selectedId) : null;
+        $event = $this->selectedId ? CalendarEvent::visibleTo(auth()->user())->find($this->selectedId) : null;
 
         if (! $event || ! $event->canBeManagedBy(auth()->user())) {
             return;
@@ -435,7 +446,7 @@ class Index extends Page implements HasForms
 
     public function setStatus(int $id, string $status, CalendarService $service): void
     {
-        $event = CalendarEvent::findOrFail($id);
+        $event = CalendarEvent::visibleTo(auth()->user())->findOrFail($id);
 
         if (! $event->canBeManagedBy(auth()->user()) && ! $event->participants()->where('users.id', auth()->id())->exists()) {
             return;
@@ -456,7 +467,7 @@ class Index extends Page implements HasForms
 
     public function delete(CalendarService $service): void
     {
-        $event = $this->selectedId ? CalendarEvent::find($this->selectedId) : null;
+        $event = $this->selectedId ? CalendarEvent::visibleTo(auth()->user())->find($this->selectedId) : null;
 
         if (! $event || ! $event->canBeManagedBy(auth()->user())) {
             return;
@@ -471,7 +482,7 @@ class Index extends Page implements HasForms
     /** Drag-and-drop target. */
     public function move(int $id, string $date, CalendarService $service): void
     {
-        $event = CalendarEvent::find($id);
+        $event = CalendarEvent::visibleTo(auth()->user())->find($id);
 
         if (! $event || ! strtotime($date)) {
             return;
@@ -512,7 +523,7 @@ class Index extends Page implements HasForms
     {
         // Counts for the status segments respect every filter except the status segment itself.
         $inRange = $this->applyFilters(
-            CalendarEvent::query()->between($from->toMutable(), $to->toMutable())->where('status', '<>', CalendarEvent::STATUS_CANCELED),
+            CalendarEvent::visibleTo(auth()->user())->between($from->toMutable(), $to->toMutable())->where('status', '<>', CalendarEvent::STATUS_CANCELED),
             withStatus: false,
         )->get(['id', 'status', 'starts_at', 'ends_at']);
 
@@ -591,7 +602,7 @@ class Index extends Page implements HasForms
         $sourceCounts['team'] = count($eventIds);
 
         $selected = $this->selectedId
-            ? CalendarEvent::with(['client:id,name', 'project:id,name', 'creator:id,name', 'participants:id,name,avatar_url', 'reminders'])->find($this->selectedId)
+            ? CalendarEvent::visibleTo(auth()->user())->with(['client:id,name', 'project:id,name', 'creator:id,name', 'participants:id,name,avatar_url', 'reminders'])->find($this->selectedId)
             : null;
 
         return [
@@ -643,7 +654,7 @@ class Index extends Page implements HasForms
     /** Events keyed by date (multi-day events appear on each day they span). */
     protected function eventsBetween(CarbonImmutable $from, CarbonImmutable $to): Collection
     {
-        $query = CalendarEvent::query()
+        $query = CalendarEvent::visibleTo(auth()->user())
             ->with(['client:id,name', 'project:id,name'])
             ->between($from->toMutable(), $to->toMutable())
             ->where('status', '<>', CalendarEvent::STATUS_CANCELED)
@@ -694,7 +705,6 @@ class Index extends Page implements HasForms
             }
         }
 
-        $user = auth()->user();
         $projects = ProjectResource::getEloquentQuery()
             ->whereBetween('due_date', [$from->toDateString(), $to->toDateString()])
             ->whereHas('client', fn ($q) => $q->where('status', 'Active'))
@@ -704,10 +714,10 @@ class Index extends Page implements HasForms
                 ->orWhere(fn ($q) => $q->doesntHave('statusRecord')->whereIn('status', ['draft', 'analysis', 'in_progress', 'review'])))
             ->with('client:id,name')
             ->orderBy('due_date')->orderBy('name')->orderBy('id')
-            ->get(['id', 'client_id', 'name', 'due_date']);
+            ->get(['id', 'department_id', 'client_id', 'name', 'due_date']);
 
         foreach ($projects as $project) {
-            if (! PathPermission::allows($user, 'projects/' . $project->id) || ! ProjectResource::canView($project)) {
+            if (! ProjectResource::canView($project)) {
                 continue;
             }
             $clientName = $project->client->name;
@@ -731,7 +741,7 @@ class Index extends Page implements HasForms
     /** The event's own history from the activity log, newest first. */
     protected function history(CalendarEvent $event): Collection
     {
-        return UserActivity::query()
+        return UserActivity::visibleTo(auth()->user())
             ->with('user:id,name')
             ->where('actionable_type', CalendarEvent::class)
             ->where('actionable_id', $event->id)

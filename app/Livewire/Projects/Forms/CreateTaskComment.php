@@ -2,6 +2,8 @@
 
 namespace App\Livewire\Projects\Forms;
 
+use App\Support\Access\WorkspaceNotification;
+use App\Filament\Resources\ProjectResource;
 use Livewire\Component;
 use App\Models\Comment;
 use App\Models\Task;
@@ -107,6 +109,7 @@ class CreateTaskComment extends Component implements HasForms
 
     public function createComment(): void
     {
+        abort_unless(ProjectResource::canEdit($this->task->projectStep->project), 403);
         $data = $this->commentForm->getState();
 
         $comment = Comment::create([
@@ -126,6 +129,8 @@ class CreateTaskComment extends Component implements HasForms
 
     public function replyToComment(int $parentId): void
     {
+        abort_unless(ProjectResource::canEdit($this->task->projectStep->project), 403);
+        $this->task->comments()->findOrFail($parentId);
         $data = $this->replyForm->getState();
 
         $reply = Comment::create([
@@ -159,7 +164,7 @@ class CreateTaskComment extends Component implements HasForms
 
         $notificationType = $comment->parent_id ? 'Balasan' : 'Komentar Baru';
 
-        Notification::make()
+        WorkspaceNotification::forProject($this->task->projectStep->project_id)
             ->title($notificationType . ' di Tugas: ' . $this->task->title)
             ->body($truncatedContent)
             ->icon('heroicon-o-chat-bubble-left-right')
@@ -169,7 +174,7 @@ class CreateTaskComment extends Component implements HasForms
                     ->label('View ' . $notificationType)
                     ->url(route('filament.admin.pages.dashboard', ['task' => $this->task->id]))
             ])
-            ->sendToDatabase(auth()->user());
+            ->deliver(auth()->user());
     }
 
     public function render()

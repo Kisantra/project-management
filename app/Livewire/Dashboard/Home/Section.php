@@ -24,6 +24,7 @@ class Section extends Component
     public const SECTIONS = [
         'compliance' => ['taxCompliance', 'tax'],
         'agenda' => ['agenda', 'all'],
+        'portfolio' => ['projectPortfolio', 'all'],
         'flow' => ['projectFlow', 'all'],
         'status' => ['projectStatus', 'all'],
         'workload' => ['teamWorkload', 'team'],
@@ -42,6 +43,10 @@ class Section extends Component
 
     public static function allowed(string $section, string $scope, ?User $user): bool
     {
+        if (! $user || (in_array($section, ['portfolio', 'flow', 'status', 'workload'], true) && $user->departmentBlocks('projects'))) {
+            return false;
+        }
+
         return match (self::SECTIONS[$section][1] ?? null) {
             'all' => true,
             'tax' => Dashboard::canSeeTax($user),
@@ -51,9 +56,9 @@ class Section extends Component
         };
     }
 
-    public function placeholder(): View
+    public function placeholder(array $params = []): View
     {
-        return view('livewire.dashboard.home.placeholder', ['section' => $this->section]);
+        return view('livewire.dashboard.home.placeholder', ['section' => $params['section'] ?? $this->section]);
     }
 
     #[Renderless]

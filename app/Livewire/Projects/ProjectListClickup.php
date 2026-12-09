@@ -6,6 +6,7 @@ use App\Filament\Resources\ProjectResource;
 use App\Models\Client;
 use App\Models\Project;
 use App\Models\ProjectStatus;
+use App\Support\Access\PathPermission;
 use App\Support\Ui\Tone;
 use App\Models\SubmittedDocument;
 use App\Models\User;
@@ -153,6 +154,7 @@ class ProjectListClickup extends Component implements HasActions, HasForms
      */
     public function openProjectView(int $projectId): void
     {
+        $this->previewingSubmittedDocumentId = null;
         $this->viewingProjectId = $projectId;
         $this->viewingProjectIdLoaded = $projectId; // load immediately, no skeleton step
         $this->resetNoteForm();
@@ -186,7 +188,7 @@ class ProjectListClickup extends Component implements HasActions, HasForms
             return null;
         }
 
-        return SubmittedDocument::with(['user:id,name', 'requiredDocument:id,name'])
+        return $this->visibleSubmissions()->with(['user:id,name', 'requiredDocument:id,name'])
             ->find($this->previewingSubmittedDocumentId);
     }
 
@@ -210,6 +212,7 @@ class ProjectListClickup extends Component implements HasActions, HasForms
 
     public function closeProjectView(): void
     {
+        $this->previewingSubmittedDocumentId = null;
         $this->viewingProjectId = null;
         $this->viewingProjectIdLoaded = null;
         $this->resetNoteForm();
@@ -241,8 +244,9 @@ class ProjectListClickup extends Component implements HasActions, HasForms
             return;
         }
 
+        $project = $this->editableProject($this->viewingProjectId);
         \App\Models\ProjectNote::create([
-            'project_id' => $this->viewingProjectId,
+            'project_id' => $project->id,
             'user_id'    => auth()->id(),
             'content'    => trim($this->newNoteContent),
             'type'       => $this->newNoteType,
@@ -256,14 +260,14 @@ class ProjectListClickup extends Component implements HasActions, HasForms
         // Deferred: hanya jalankan heavy query setelah loadProjectViewData() dipanggil.
         // Modal buka instant dengan skeleton ketika viewingProjectId di-set tapi
         // viewingProjectIdLoaded masih null.
-        if (! $this->viewingProjectIdLoaded) {
+        if (! $this->viewingProjectIdLoaded || ! PathPermission::allows(auth()->user(), 'projects/'.$this->viewingProjectIdLoaded)) {
             return null;
         }
 
-        return Project::query()
+        return $this->baseQuery()
             ->with([
                 'client:id,name,status',
-                'department:id,name',
+                'department:id,name,workspace_key',
                 'pic:id,name,avatar_url,avatar_path',
                 'teamMembers:id,name,avatar_url,avatar_path',
                 'steps' => fn ($q) => $q->orderBy('order')->with([
@@ -283,20 +287,17 @@ class ProjectListClickup extends Component implements HasActions, HasForms
 
     public function getDepartmentOptionsProperty()
     {
-        // Cached across renders — departments rarely change.
-        return \Illuminate\Support\Facades\Cache::remember(
-            'project_list_department_options',
-            now()->addSeconds(60),
-            fn () => \App\Models\Department::query()->orderBy('name')->get(['id', 'name']),
-        );
+        $user = auth()->user();
+
+        return \App\Models\Department::query()
+            ->when(! $user?->isSuperAdmin(), fn (Builder $query) => $query->forProjectReader($user))
+            ->orderBy('name')->get(['id', 'name']);
     }
 
     public function updateProjectDepartment(int $projectId, ?int $departmentId): void
     {
-        $project = Project::find($projectId);
-        if (! $project) {
-            return;
-        }
+        abort_unless(auth()->user()?->isSuperAdmin(), 403);
+        $project = $this->editableProject($projectId);
 
         // Validate the department exists when one is selected
         if ($departmentId !== null && ! \App\Models\Department::whereKey($departmentId)->exists()) {
@@ -318,7 +319,7 @@ class ProjectListClickup extends Component implements HasActions, HasForms
 
     public function downloadSubmittedDocument(int $documentId)
     {
-        $doc = \App\Models\SubmittedDocument::find($documentId);
+        $doc = $this->visibleSubmissions()->find($documentId);
         if (! $doc || ! $doc->file_path) {
             Notification::make()
                 ->title('Dokumen tidak ditemukan')
@@ -625,8 +626,8 @@ class ProjectListClickup extends Component implements HasActions, HasForms
             return;
         }
 
-        $project = $this->baseQuery()->find($projectId);
-        if (!$project || $project->status === $status) {
+        $project = $this->editableProject($projectId);
+        if ($project->status === $status) {
             return;
         }
 
@@ -645,8 +646,8 @@ class ProjectListClickup extends Component implements HasActions, HasForms
             return;
         }
 
-        $project = $this->baseQuery()->find($projectId);
-        if (!$project || $project->priority === $priority) {
+        $project = $this->editableProject($projectId);
+        if ($project->priority === $priority) {
             return;
         }
 
@@ -661,8 +662,8 @@ class ProjectListClickup extends Component implements HasActions, HasForms
 
     public function addProjectMember(int $projectId, int $userId): void
     {
-        $project = $this->baseQuery()->find($projectId);
-        if (!$project) return;
+        $project = $this->editableProject($projectId);
+        abort_if(auth()->user()->hasRole(['staff', 'client']), 403);
 
         $exists = UserProject::where('project_id', $projectId)
             ->where('user_id', $userId)
@@ -687,8 +688,8 @@ class ProjectListClickup extends Component implements HasActions, HasForms
 
     public function removeProjectMember(int $projectId, int $userId): void
     {
-        $project = $this->baseQuery()->find($projectId);
-        if (!$project) return;
+        $project = $this->editableProject($projectId);
+        abort_if(auth()->user()->hasRole(['staff', 'client']), 403);
 
         $user = User::find($userId);
         if (!$user) return;
@@ -722,9 +723,23 @@ class ProjectListClickup extends Component implements HasActions, HasForms
 
     protected function baseQuery(): Builder
     {
-        // No user_clients gate — every authenticated user can see all projects.
-        // Access control is handled at the panel/role level, not via user_clients.
-        return Project::query();
+        return ProjectResource::getEloquentQuery();
+    }
+
+    protected function editableProject(int $id): Project
+    {
+        $project = $this->baseQuery()->find($id);
+        abort_unless($project, 404);
+        abort_unless(ProjectResource::canEdit($project), 403);
+
+        return $project;
+    }
+
+    private function visibleSubmissions(): Builder
+    {
+        $project = $this->viewingProject;
+        return SubmittedDocument::whereHas('requiredDocument.projectStep', fn (Builder $steps) => $steps
+            ->where('project_id', $project?->getKey() ?? 0));
     }
 
     protected function filteredQuery(): Builder
@@ -732,7 +747,7 @@ class ProjectListClickup extends Component implements HasActions, HasForms
         $query = $this->baseQuery()
             ->with([
                 'client:id,name',
-                'department:id,name',
+                'department:id,name,workspace_key',
                 'sop:id,name',
                 'pic:id,name,avatar_url,avatar_path',
                 'teamMembers:id,name,avatar_url,avatar_path',
@@ -934,64 +949,26 @@ class ProjectListClickup extends Component implements HasActions, HasForms
 
     public function getPicOptionsProperty()
     {
-        // B: skip entirely until the user opens the filter panel.
         if (! $this->filterOptionsLoaded) return collect();
 
-        // A: cache across renders.
-        return \Illuminate\Support\Facades\Cache::remember(
-            'project_list_pic_options',
-            now()->addSeconds(60),
-            function () {
-                $ids = $this->baseQuery()
-                    ->whereNotNull('pic_id')
-                    ->distinct()
-                    ->pluck('pic_id');
-
-                return User::whereIn('id', $ids)
-                    ->orderBy('name')
-                    ->get(['id', 'name', 'avatar_url', 'avatar_path']);
-            },
-        );
+        $ids = $this->baseQuery()->select('pic_id');
+        return User::whereIn('id', $ids)->orderBy('name')->get(['id', 'name', 'avatar_url', 'avatar_path']);
     }
 
     public function getClientOptionsProperty()
     {
         if (! $this->filterOptionsLoaded) return collect();
 
-        return \Illuminate\Support\Facades\Cache::remember(
-            'project_list_client_options',
-            now()->addSeconds(60),
-            function () {
-                $ids = $this->baseQuery()
-                    ->distinct()
-                    ->pluck('client_id');
-
-                return Client::whereIn('id', $ids)
-                    ->orderBy('name')
-                    ->get(['id', 'name']);
-            },
-        );
+        return Client::whereIn('id', $this->baseQuery()->select('client_id'))
+            ->orderBy('name')->get(['id', 'name']);
     }
 
     public function getAssigneeOptionsProperty()
     {
         if (! $this->filterOptionsLoaded) return collect();
 
-        return \Illuminate\Support\Facades\Cache::remember(
-            'project_list_assignee_options',
-            now()->addSeconds(60),
-            function () {
-                $projectIds = $this->baseQuery()->pluck('id');
-
-                $userIds = UserProject::whereIn('project_id', $projectIds)
-                    ->distinct()
-                    ->pluck('user_id');
-
-                return User::whereIn('id', $userIds)
-                    ->orderBy('name')
-                    ->get(['id', 'name', 'avatar_url', 'avatar_path']);
-            },
-        );
+        $ids = UserProject::whereIn('project_id', $this->baseQuery()->select('id'))->select('user_id');
+        return User::whereIn('id', $ids)->orderBy('name')->get(['id', 'name', 'avatar_url', 'avatar_path']);
     }
 
     public function getTotalCountProperty(): int
@@ -1220,8 +1197,8 @@ class ProjectListClickup extends Component implements HasActions, HasForms
     {
         $picId = $picId === null || $picId === '' ? null : (int) $picId;
 
-        $project = $this->baseQuery()->find($projectId);
-        if (! $project) return;
+        $project = $this->editableProject($projectId);
+        abort_if(auth()->user()->hasRole(['staff', 'client']), 403);
         if ((int) $project->pic_id === (int) $picId) return;
 
         if ($picId !== null && ! User::whereKey($picId)->exists()) {
@@ -1364,7 +1341,7 @@ class ProjectListClickup extends Component implements HasActions, HasForms
             ->requiresConfirmation()
             ->modalHeading('Hapus Proyek')
             ->modalDescription(function (array $arguments): string {
-                $project = Project::find($arguments['project'] ?? null);
+                $project = $this->baseQuery()->find($arguments['project'] ?? null);
                 $name = $project?->name ?? 'proyek ini';
                 return "Apakah Anda yakin ingin menghapus '{$name}'? Semua langkah, tugas, dan dokumen terkait akan ikut terhapus. Tindakan ini tidak dapat dibatalkan.";
             })
@@ -1373,8 +1350,8 @@ class ProjectListClickup extends Component implements HasActions, HasForms
             ->modalIcon('heroicon-o-trash')
             ->color('danger')
             ->action(function (array $arguments): void {
-                $project = Project::find($arguments['project'] ?? null);
-                if (!$project) return;
+                $project = $this->editableProject((int) ($arguments['project'] ?? 0));
+                abort_unless(ProjectResource::canDelete($project), 403);
 
                 $name = $project->name;
                 $project->delete();

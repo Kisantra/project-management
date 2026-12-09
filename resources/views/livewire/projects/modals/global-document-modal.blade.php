@@ -128,7 +128,7 @@
                                     </div>
 
                                     <!-- Approve All Button -->
-                                    @if (!auth()->user()->hasRole(['staff', 'client']))
+                                    @if ($this->canReviewDocument())
                                         <x-filament::button x-data="{}"
                                             x-on:click="$dispatch('open-modal', { id: 'confirm-approve-all' })"
                                             color="success" size="sm" :disabled="$document->submittedDocuments->count() ===
@@ -174,6 +174,7 @@
                                     </h4>
                                 </div>
 
+                                @if ($this->canEditDocument())
                                 <form wire:submit="uploadDocument" class="space-y-4">
                                     {{ $this->uploadFileForm }}
 
@@ -186,6 +187,7 @@
                                         </x-filament::button>
                                     </div>
                                 </form>
+                                @endif
                             </div>
                         </div>
 
@@ -358,7 +360,7 @@
                                                                     </button>
 
                                                                     <!-- Remove Button with Filament Modal -->
-                                                                    @if (!auth()->user()->hasRole(['client']))
+                                                                    @if ($this->canEditDocument())
                                                                         <button
                                                                             x-on:click="$dispatch('open-modal', { id: 'delete-document-{{ $submission->id }}' })"
                                                                             class="inline-flex items-center justify-center p-1.5 rounded-lg text-red-500 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300 hover:bg-red-50 dark:hover:bg-red-900/30 focus:outline-none focus:ring-2 focus:ring-red-500/30 dark:focus:ring-red-400/30 transition-all opacity-0 group-hover:opacity-100">
@@ -690,7 +692,7 @@
                         x-data="{ showCommentForm: false }">
                         <!-- Comment Toggle Button -->
                         <div class="px-4 py-2 border-b border-gray-100 dark:border-gray-700">
-                            <button @click="showCommentForm = !showCommentForm"
+                            <button @disabled(! $this->canEditDocument()) @click="showCommentForm = !showCommentForm"
                                 class="w-full flex items-center justify-center gap-2 py-1.5 text-sm font-medium text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white transition-colors">
                                 <div class="flex items-center gap-2" x-show="!showCommentForm">
                                     <x-heroicon-m-chat-bubble-left-right class="w-4 h-4" />
@@ -785,7 +787,7 @@
                         <div class="flex flex-wrap items-center gap-2 mt-2 sm:mt-0">
                             @if (
                                 $previewingDocument &&
-                                    !auth()->user()->hasRole(['staff', 'client']))
+                                    $this->canReviewDocument())
                                 <!-- Status Dropdown -->
                                 <x-filament::dropdown placement="bottom-end">
                                     <x-slot name="trigger">

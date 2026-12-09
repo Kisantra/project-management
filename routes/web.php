@@ -23,6 +23,10 @@ Route::get('/welcome', function () {
 });
 
 Route::middleware(Authenticate::class)->group(function () {
+    Route::get('/workspace/foto/{photo}', \App\Http\Controllers\WorkspaceAvatarController::class)
+        ->where('photo', '[a-zA-Z0-9]{40}\.(?:jpg|jpeg|png|webp)')->name('workspace.avatar');
+    Route::post('/workspace/aktif/{workspace}', \App\Http\Controllers\SwitchWorkspaceController::class)
+        ->whereNumber('workspace')->name('workspace.switch');
     Route::get('/notifikasi/perangkat', [PushDeviceController::class, 'state'])->name('push.device');
     Route::put('/notifikasi/perangkat', [PushDeviceController::class, 'store'])->middleware('throttle:30,1');
     Route::delete('/notifikasi/perangkat', [PushDeviceController::class, 'destroy']);

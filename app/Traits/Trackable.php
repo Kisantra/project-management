@@ -29,9 +29,7 @@ trait Trackable
             $data['client_id'] = $this->client->id;
         }
 
-        if (method_exists($this, 'project') && $this->project) {
-            $data['project_id'] = $this->project->id;
-        }
+        $data['project_id'] = $this->getProjectId();
 
         return UserActivity::log($data);
     }
@@ -83,6 +81,10 @@ trait Trackable
      */
     protected function getProjectId(): ?int
     {
+        if ($this instanceof \App\Models\Project) {
+            return $this->getKey();
+        }
+
         // Special handling untuk SubmittedDocument
         if (method_exists($this, 'getSubmittedDocumentProjectId')) {
             return $this->getSubmittedDocumentProjectId();

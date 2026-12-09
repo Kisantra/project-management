@@ -36,6 +36,14 @@ return [
             'throw' => false,
         ],
 
+        'workspace-avatars' => [
+            'driver' => 'local',
+            'root' => storage_path('app/workspace-avatars'),
+            'url' => rtrim(env('APP_URL', ''), '/') . '/workspace/foto',
+            'visibility' => 'private',
+            'throw' => true,
+        ],
+
         'public' => [
             'driver' => 'local',
             'root' => storage_path('app/public'),

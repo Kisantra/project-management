@@ -3,6 +3,7 @@
 @import './working-paper.css';
 @import './project-team.css';
 @import './project-summary.css';
+@import './client-detail.css';
 @import './home-dashboard.css';
 @import './calendar.css';
 @import './pwa-install.css';
@@ -18,6 +19,204 @@
 @import './client-portal/chat.css';
 
 @config 'tailwind.config.js';
+
+.fi-sidebar-header > div:first-child {
+    min-width: 0;
+}
+
+.fi-sidebar-header > .fi-icon-btn {
+    flex-shrink: 0;
+}
+
+/* Keep the workspace disclosure inside the sidebar, clear of its collapse control. */
+.fi-sidebar-header > div:has(> .kis-workspace-picker) {
+    flex: 1 1 0%;
+}
+
+.kis-workspace-picker {
+    position: relative;
+    max-width: 100%;
+}
+
+.kis-workspace-trigger {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    min-height: 2.875rem;
+    margin-inline-start: -.375rem;
+    padding: .3125rem .125rem .3125rem .375rem;
+    border-radius: .625rem;
+    text-align: start;
+    transition: background-color 140ms ease;
+}
+
+.kis-workspace-trigger > span {
+    width: 100%;
+    column-gap: .5rem;
+    height: 2.25rem;
+}
+
+.kis-workspace-caret {
+    flex: none;
+    width: .9375rem;
+    height: .9375rem;
+    margin-inline-start: auto;
+    color: rgb(var(--gray-500));
+}
+
+.kis-workspace-trigger:hover, .kis-workspace-trigger[aria-expanded="true"] {
+    background: rgb(var(--primary-600) / .07);
+}
+
+.kis-workspace-options {
+    position: absolute;
+    z-index: 20;
+    inset-inline-start: -.375rem;
+    top: calc(100% + .25rem);
+    width: min(calc(var(--sidebar-width) - 2rem), calc(100vw - 3rem));
+    border: 1px solid rgb(var(--gray-200));
+    border-radius: .75rem;
+    background: white;
+    box-shadow: 0 8px 24px rgb(var(--gray-950) / .12);
+    color: rgb(var(--gray-800));
+}
+
+.kis-workspace-caption {
+    padding: .875rem 1rem .5rem;
+    font-size: .75rem;
+    font-weight: 600;
+    color: rgb(var(--gray-500));
+}
+
+.kis-workspace-list {
+    max-height: min(34rem, max(5rem, calc(100dvh - 11rem)));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: .125rem .375rem .375rem;
+}
+
+.kis-workspace-option {
+    display: flex;
+    align-items: center;
+    gap: .625rem;
+    width: 100%;
+    min-height: 2.375rem;
+    border-radius: .375rem;
+    padding: .45rem .5rem;
+    font-size: .8125rem;
+    font-weight: 500;
+    line-height: 1.25rem;
+    text-align: start;
+}
+
+.kis-workspace-list .kis-workspace-option {
+    min-height: 3.25rem;
+    padding: .5rem .625rem;
+    border-radius: .5rem;
+}
+
+.kis-workspace-option-name {
+    font-size: .875rem;
+    font-weight: 650;
+    line-height: 1.15rem;
+    overflow-wrap: anywhere;
+}
+
+.kis-workspace-members {
+    margin-top: .125rem;
+    font-size: .75rem;
+    font-weight: 500;
+    line-height: 1rem;
+    color: rgb(var(--gray-500));
+}
+
+.kis-workspace-avatar {
+    position: relative;
+    display: inline-grid;
+    flex: none;
+    place-items: center;
+    width: 2.125rem;
+    height: 2.125rem;
+    overflow: hidden;
+    border-radius: .5625rem;
+    background: #e1f0f5;
+    color: #295b6d;
+    font-size: .75rem;
+    line-height: 1;
+    font-weight: 700;
+}
+
+.kis-workspace-avatar[data-tone="1"] { background: #e6eee8; color: #345849; }
+.kis-workspace-avatar[data-tone="2"] { background: #eceaf3; color: #564d70; }
+.kis-workspace-avatar[data-tone="3"] { background: #eee9e1; color: #65543e; }
+
+.kis-workspace-avatar img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.dark .kis-workspace-avatar { background: #203b46; color: #b7dce8; }
+.dark .kis-workspace-avatar[data-tone="1"] { background: #283d34; color: #c1d9ca; }
+.dark .kis-workspace-avatar[data-tone="2"] { background: #363244; color: #d7cfe8; }
+.dark .kis-workspace-avatar[data-tone="3"] { background: #40392f; color: #ded0ba; }
+
+.kis-workspace-option:hover {
+    background: rgb(var(--gray-100));
+}
+
+.kis-workspace-option[aria-current="true"] {
+    background: rgb(var(--primary-600) / .09);
+    color: rgb(var(--primary-700));
+    font-weight: 700;
+}
+
+.kis-workspace-trigger:focus-visible, .kis-workspace-option:focus-visible {
+    outline: 2px solid rgb(var(--primary-500));
+    outline-offset: -2px;
+}
+
+.kis-workspace-settings {
+    padding: .375rem;
+}
+
+.kis-workspace-list + .kis-workspace-settings {
+    border-top: 1px solid rgb(var(--gray-200));
+}
+
+.dark .kis-workspace-options {
+    border-color: rgb(var(--gray-700));
+    background: rgb(var(--gray-900));
+    color: rgb(var(--gray-100));
+}
+
+.dark .kis-workspace-trigger:hover, .dark .kis-workspace-trigger[aria-expanded="true"],
+.dark .kis-workspace-option:hover {
+    background: rgb(255 255 255 / .07);
+}
+
+.dark .kis-workspace-option[aria-current="true"] {
+    background: rgb(var(--primary-400) / .14);
+    color: rgb(var(--primary-300));
+}
+
+.dark .kis-workspace-caption, .dark .kis-workspace-members, .dark .kis-workspace-caret {
+    color: rgb(var(--gray-400));
+}
+
+.dark .kis-workspace-settings {
+    border-color: rgb(var(--gray-700));
+}
+
+@media (pointer: coarse) {
+    .kis-workspace-option { min-height: 2.75rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .kis-workspace-picker * { transition-duration: 0s !important; }
+}
 
 /*
  * Bingkai Kisantra (redesign fase 1). Acuan: DESIGN.md dan

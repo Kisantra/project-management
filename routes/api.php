@@ -10,13 +10,13 @@ use Illuminate\Support\Facades\Route;
 // Version 1 API Routes
 Route::prefix('v1')->middleware('api')->group(function () {
     // User routes
-    Route::prefix('users')->group(function () {
+    Route::prefix('users')->middleware('auth:sanctum')->group(function () {
         Route::get('/', [UserController::class, 'show']);
         Route::get('/{user}', [UserController::class, 'detail']);
     });
 
     // Project routes 
-    Route::prefix('projects')->group(function () {
+    Route::prefix('projects')->middleware('auth:sanctum')->group(function () {
         Route::get('/', [ProjectController::class, 'index']);
         Route::get('/{project}', [ProjectController::class, 'show']);
     });
@@ -28,7 +28,7 @@ Route::prefix('v1')->middleware('api')->group(function () {
     });
 
     // Activity routes
-    Route::prefix('activities')->group(function () {
+    Route::prefix('activities')->middleware('auth:sanctum')->group(function () {
         Route::get('/', [ActivityController::class, 'index']);
         Route::get('/{activity}', [ActivityController::class, 'show']);
     });

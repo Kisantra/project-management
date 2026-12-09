@@ -154,7 +154,7 @@ Testing: PHPUnit 10 (`./vendor/bin/phpunit`). Tests live in `tests/` (Feature + 
 
 ## API
 
-REST v1 under `/api/v1/` — currently **read-only** (no auth middleware on the group). Endpoints: `users`, `projects`, `clients`, `activities`. See [routes/api.php](routes/api.php).
+REST v1 read endpoints for `users`, `projects`, and `activities` use Sanctum and the caller's project workspace. The `clients` directory serves client IDs and names. Client Management intake uses its own integration token. See [routes/api.php](routes/api.php).
 
 ## When making changes — checklist
 

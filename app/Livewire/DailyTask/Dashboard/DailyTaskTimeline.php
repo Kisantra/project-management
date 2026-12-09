@@ -186,7 +186,7 @@ class DailyTaskTimeline extends ChartWidget
         // Hanya ambil user yang memiliki task dalam rentang tanggal
         $query->whereHas('dailyTaskAssignments', function ($taskQuery) {
             $taskQuery->whereHas('dailyTask', function ($dailyTaskQuery) {
-                $dailyTaskQuery->whereBetween('task_date', [
+                $dailyTaskQuery->inProjectWorkspace(auth()->user())->whereBetween('task_date', [
                     $this->fromDate->format('Y-m-d'),
                     $this->toDate->format('Y-m-d')
                 ]);
@@ -201,7 +201,7 @@ class DailyTaskTimeline extends ChartWidget
         $userData = [];
 
         foreach ($users as $user) {
-            $taskCounts = DailyTask::whereHas('assignedUsers', function ($query) use ($user) {
+            $taskCounts = DailyTask::inProjectWorkspace(auth()->user())->whereHas('assignedUsers', function ($query) use ($user) {
                 $query->where('users.id', $user->id);
             })
             ->whereBetween('task_date', [
@@ -279,7 +279,7 @@ class DailyTaskTimeline extends ChartWidget
 
     protected function getTotalTasks(): int
     {
-        $query = DailyTask::whereBetween('task_date', [
+        $query = DailyTask::inProjectWorkspace(auth()->user())->whereBetween('task_date', [
             $this->fromDate->format('Y-m-d'),
             $this->toDate->format('Y-m-d')
         ]);
@@ -313,7 +313,7 @@ class DailyTaskTimeline extends ChartWidget
         // Hanya hitung user yang memiliki task dalam rentang tanggal
         $query->whereHas('dailyTaskAssignments', function ($taskQuery) {
             $taskQuery->whereHas('dailyTask', function ($dailyTaskQuery) {
-                $dailyTaskQuery->whereBetween('task_date', [
+                $dailyTaskQuery->inProjectWorkspace(auth()->user())->whereBetween('task_date', [
                     $this->fromDate->format('Y-m-d'),
                     $this->toDate->format('Y-m-d')
                 ]);

@@ -7,9 +7,12 @@ use App\Models\Project;
 use App\Models\User;
 use App\Models\WorkingPaper;
 use App\Models\WorkingPaperIssueExplanation;
-use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use League\Flysystem\FilesystemException;
+use League\Flysystem\UnableToWriteFile;
 
 final class ExplanationPaper
 {
@@ -61,24 +64,35 @@ final class ExplanationPaper
 
     public static function archiveFile(WorkingPaper $paper, string $disk, ?string $path, string $label): array
     {
+        $source = $path ? Storage::disk($disk)->readStream($path) : null;
+        if (! is_resource($source)) {
+            throw ValidationException::withMessages(['paper' => "Berkas {$label} belum tersedia untuk diarsipkan."]);
+        }
+
         $storage = Storage::disk('local');
+        $archive = $storage->getDriver();
         $directory = 'working-papers/'.$paper->project_id.'/archive';
-        File::ensureDirectoryExists($storage->path($directory));
-        $tmp = tempnam($storage->path($directory), 'wp-');
+        $pending = $directory.'/.wp-'.Str::uuid();
         try {
-            if (! $path || ! Storage::disk($disk)->exists($path) || ! copy(Storage::disk($disk)->path($path), $tmp)) {
-                throw ValidationException::withMessages(['paper' => "Berkas {$label} belum tersedia untuk diarsipkan."]);
+            $size = fstat($source)['size'];
+            $archive->writeStream($pending, $source, ['visibility' => 'private', 'directory_visibility' => 'private']);
+            if ($archive->fileSize($pending) !== $size) {
+                throw UnableToWriteFile::atLocation($pending, 'Ukuran salinan berbeda dari berkas sumber.');
             }
-            $key = $directory.'/'.hash_file('sha256', $tmp);
-            if (! $storage->exists($key) && ! rename($tmp, $storage->path($key))) {
-                throw ValidationException::withMessages(['paper' => 'Gagal menyimpan salinan bukti. Coba lagi.']);
+            $key = $directory.'/'.$archive->checksum($pending, ['checksum_algo' => 'sha256']);
+            if (! $archive->fileExists($key)) {
+                $archive->move($pending, $key);
             }
 
             return ['path' => $key, 'extension' => pathinfo($path, PATHINFO_EXTENSION)];
+        } catch (FilesystemException $e) {
+            Log::error('Gagal mengarsipkan lampiran kertas kerja.', [
+                'paper_id' => $paper->id, 'directory' => $storage->path($directory), 'reason' => $e->getMessage(),
+            ]);
+            throw ValidationException::withMessages(['paper' => 'Pengajuan belum tersimpan. Minta admin memeriksa izin tulis dan ruang penyimpanan folder arsip proyek, lalu ajukan kembali.']);
         } finally {
-            if (is_file($tmp)) {
-                unlink($tmp);
-            }
+            fclose($source);
+            $storage->delete($pending);
         }
     }
 

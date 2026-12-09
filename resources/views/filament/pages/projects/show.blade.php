@@ -5,7 +5,7 @@
 
         $isManager = ! auth()->user()->hasRole(['staff', 'client']);
         $clientActive = $record->client?->status === 'Active';
-        $canEditItems = $isManager && $clientActive;
+        $canEditItems = $isManager && $clientActive && \App\Filament\Resources\ProjectResource::canEdit($record);
         $canChangeTaskStatus = $canEditItems && $record->status !== 'completed';
         $isProjectLocked = $this->isProjectLocked();
         $overdue = $record->due_date && $record->due_date->isPast() && $statusRecord?->category !== 'done';
@@ -32,7 +32,7 @@
 
         // Chaining only applies once a project is done (or already has a child);
         // mirrors ProjectChaining::isEligible so the tab never opens onto nothing.
-        $showChaining = $statusRecord?->category === 'done' || $record->childProjects()->exists();
+        $showChaining = $statusRecord?->category === 'done' || $record->childProjects()->inStaffWorkspace(auth()->user())->exists();
 
         // One status vocabulary for every row. 'state' drives the filters:
         // open = still needs work, review = a file is waiting on a reviewer, done.

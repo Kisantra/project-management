@@ -14,7 +14,8 @@ use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
-use Spatie\Permission\Models\Role;
+use Spatie\Permission\Models\Permission;
+use App\Models\Department;
 use Tests\TestCase;
 
 class ProjectLegalDocumentsTest extends TestCase
@@ -29,9 +30,12 @@ class ProjectLegalDocumentsTest extends TestCase
     {
         parent::setUp();
         Storage::fake('public');
-        $this->actingAs($this->staff = User::factory()->create());
+        $department = Department::create(['name' => 'Dokumen uji']);
+        $this->actingAs($this->staff = User::factory()->create(['department_id' => $department->id]));
+        $this->enterFixtureWorkspace($this->staff, $department);
+        $this->staff->givePermissionTo(Permission::create(['name' => 'Berkas proyek uji', 'guard_name' => 'web', 'http_path' => 'projects*']));
         $this->client = Client::withoutEvents(fn () => Client::create(['name' => 'Klien pengujian legal', 'client_type' => 'Badan', 'status' => 'Active']));
-        $this->project = Project::withoutEvents(fn () => Project::create(['client_id' => $this->client->id, 'name' => 'Proyek uji berkas',
+        $this->project = Project::withoutEvents(fn () => Project::create(['client_id' => $this->client->id, 'name' => 'Proyek uji berkas', 'department_id' => $department->id,
             'status' => 'analysis', 'type' => 'single', 'due_date' => today()]));
     }
 
@@ -97,8 +101,8 @@ class ProjectLegalDocumentsTest extends TestCase
         $this->assertSame('Akta terbaru.pdf', $file->original_filename);
         Storage::disk('public')->assertExists($file->file_path);
         $url = route('projects.legal.file', [$this->project, $file->id]);
-        $this->get($url)->assertForbidden();
-        $this->staff->assignRole(Role::findOrCreate('super-admin', 'web'));
+        $this->actingAs(User::factory()->create())->get($url)->assertForbidden();
+        $this->actingAs($this->staff);
         $this->get($url)->assertOk()->assertHeader('Content-Type', 'application/pdf');
         $other = Client::withoutEvents(fn () => Client::create(['name' => 'Klien terpisah']));
         $foreign = $this->file(['client_id' => $other->id, 'file_path' => $file->file_path]);

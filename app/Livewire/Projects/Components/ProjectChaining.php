@@ -52,12 +52,12 @@ class ProjectChaining extends Component implements HasForms
 
     public function getHasChildProperty(): bool
     {
-        return $this->project->childProjects()->exists();
+        return $this->project->childProjects()->inStaffWorkspace(auth()->user())->exists();
     }
 
     public function getChildProperty(): ?Project
     {
-        return $this->project->childProjects()
+        return $this->project->childProjects()->inStaffWorkspace(auth()->user())
             ->with(['client', 'statusRecord', 'pic'])
             ->latest()
             ->first();
@@ -454,6 +454,7 @@ class ProjectChaining extends Component implements HasForms
 
     public function create(): void
     {
+        abort_unless(ProjectResource::canCreate() && ProjectResource::canEdit($this->project), 403);
         if (!$this->isEligible) {
             Notification::make()
                 ->title('Tidak dapat membuat proyek lanjutan')
@@ -463,7 +464,7 @@ class ProjectChaining extends Component implements HasForms
             return;
         }
 
-        if ($this->hasChild) {
+        if ($this->project->childProjects()->exists()) {
             Notification::make()
                 ->title('Proyek lanjutan sudah ada')
                 ->body('Satu proyek hanya boleh punya satu lanjutan.')
@@ -619,7 +620,8 @@ class ProjectChaining extends Component implements HasForms
 
         if (str_starts_with($sourceKey, 'submitted_')) {
             $id = (int) substr($sourceKey, strlen('submitted_'));
-            $submitted = SubmittedDocument::with('requiredDocument.projectStep')->find($id);
+            $submitted = SubmittedDocument::with('requiredDocument.projectStep')->whereHas('requiredDocument.projectStep',
+                fn ($step) => $step->where('project_id', $this->project->id))->find($id);
             if (!$submitted || empty($submitted->file_path)) {
                 return null;
             }

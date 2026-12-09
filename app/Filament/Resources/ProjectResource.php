@@ -1,11 +1,14 @@
 <?php
 
 namespace App\Filament\Resources;
+use App\Support\Access\WorkspaceNotification;
 use Closure;
 use App\Filament\Resources\ProjectResource\Pages;
 use App\Filament\Resources\ProjectResource\RelationManagers;
 use App\Filament\Resources\ProjectResource\RelationManagers\ClientRelationManager;
 use App\Filament\Resources\ProjectResource\RelationManagers\StepsRelationManager;
+use App\Http\Middleware\EnsureProjectWorkspace;
+use App\Support\Access\PathPermission;
 use App\Models\Project;
 use App\Models\Client;
 use App\Models\User;
@@ -60,6 +63,48 @@ class ProjectResource extends Resource
 
     protected static ?string $recordTitleAttribute = 'name';
 
+    protected static string|array $routeMiddleware = [EnsureProjectWorkspace::class];
+
+    public static function getEloquentQuery(): Builder
+    {
+        return parent::getEloquentQuery()->readableByStaff(auth()->user());
+    }
+
+    public static function resolveRecordRouteBinding(int|string $key): ?Model
+    {
+        // Edit-only grants are checked by the target page after resolving its record.
+        return app(static::getModel())->resolveRouteBindingQuery(parent::getEloquentQuery()->inStaffWorkspace(auth()->user()),
+            $key, static::getRecordRouteKeyName())->first();
+    }
+
+    public static function canView(Model $record): bool
+    {
+        $user = auth()->user();
+
+        return $record->isReadableBy($user) && parent::canView($record);
+    }
+
+    public static function canEdit(Model $record): bool
+    {
+        $user = auth()->user();
+
+        return $record->isInStaffWorkspace($user)
+            && PathPermission::allows($user, 'projects/'.$record->getKey().'/edit')
+            && parent::canEdit($record);
+    }
+
+    public static function canCreate(): bool
+    {
+        $user = auth()->user();
+
+        return $user?->canOwnNewProject() && PathPermission::allows($user, 'projects/create')
+            && parent::canCreate();
+    }
+
+    public static function canDelete(Model $record): bool
+    {
+        return static::canEdit($record) && parent::canDelete($record);
+    }
 
     public static function form(Form $form): Form
     {
@@ -170,11 +215,12 @@ class ProjectResource extends Resource
     {
         return Select::make('department_id')
             ->label('Departemen')
-            ->relationship('department', 'name')
-            ->searchable()
-            ->preload()
+            ->options(fn () => \App\Models\Department::forProjectReader(auth()->user())->pluck('name', 'id'))
+            ->default(fn () => auth()->user()?->activeWorkspace()?->department_id)
+            ->disabled()
             ->native(false)
-            ->placeholder('Pilih departemen')
+            ->placeholder('Pilih workspace terlebih dahulu')
+            ->helperText('Departemen proyek mengikuti workspace aktif.')
             ->columnSpan(2);
     }
 
@@ -403,30 +449,12 @@ class ProjectResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
-            ->query(function (Builder $query) {
-                $user = auth()->user();
-
-                // Optimize base query with eager loading of commonly used relationships
-                $baseQuery = Project::query()
-                    ->with([
-                        'client',
-                        'statusRecord',
-                        'pic', // Add PIC relationship to eager loading
-                        'steps' => function ($query) {
-                        $query->select('id', 'project_id', 'name', 'status', 'order')
-                            ->orderBy('order');
-                    },
-                        'steps.tasks' => function ($query) {
-                        $query->select('id', 'project_step_id', 'title', 'status');
-                    },
-                        'steps.requiredDocuments' => function ($query) {
-                        $query->select('id', 'project_step_id', 'name', 'status');
-                    }
-                    ]);
-
-                // No user_clients gate — all authenticated users see all projects.
-                return $baseQuery;
-            })
+            ->query(fn () => static::getEloquentQuery()->with([
+                'client', 'statusRecord', 'pic',
+                'steps' => fn ($query) => $query->select('id', 'project_id', 'name', 'status', 'order')->orderBy('order'),
+                'steps.tasks:id,project_step_id,title,status',
+                'steps.requiredDocuments:id,project_step_id,name,status',
+            ]))
             ->columns([
                 Tables\Columns\TextColumn::make('index')
                     ->label('No. ')
@@ -611,7 +639,7 @@ class ProjectResource extends Resource
 
                 SelectFilter::make('client_id')
                     ->label('Client')
-                    ->options(fn () => Client::pluck('name', 'id'))
+                    ->options(fn () => Client::whereIn('id', static::getEloquentQuery()->select('client_id'))->pluck('name', 'id'))
                     ->searchable()
                     ->preload()
                     ->query(function (Builder $query, array $data): Builder {
@@ -665,6 +693,7 @@ class ProjectResource extends Resource
                             ->columnSpanFull(),
                     ])
                     ->action(function (Project $record, array $data): void {
+                        abort_unless(static::canEdit($record), 403);
                         ProjectNote::create([
                             'project_id' => $record->id,
                             'user_id' => auth()->id(),
@@ -713,6 +742,7 @@ class ProjectResource extends Resource
                                 ->helperText('Only Project Managers, Directors, and Super Admins can be assigned as PIC'),
                         ])
                         ->action(function (Collection $records, array $data): void {
+                            abort_unless($records->every(fn (Project $project) => static::canEdit($project)), 403);
                             $picUser = User::find($data['pic_id']);
                             $updatedCount = 0;
 
@@ -741,11 +771,12 @@ class ProjectResource extends Resource
 
                                 // Send notification to the assigned PIC
                                 if ($picUser->id !== auth()->id()) {
-                                    Notification::make()
-                                        ->title('Anda Ditugaskan sebagai PIC')
-                                        ->body("Anda telah ditugaskan sebagai Person in Charge untuk {$updatedCount} proyek baru.")
-                                        ->info()
-                                        ->sendToDatabase($picUser);
+                                    foreach ($records as $project) {
+                                        WorkspaceNotification::forProject($project->id)
+                                            ->title('Anda ditugaskan sebagai PIC')
+                                            ->body(e($project->name))
+                                            ->info()->deliver($picUser);
+                                    }
                                 }
                             } else {
                                 Notification::make()
@@ -780,6 +811,7 @@ class ProjectResource extends Resource
                         ->modalSubmitActionLabel('Ubah SOP')
                         ->deselectRecordsAfterCompletion()
                         ->action(function (Collection $records, array $data): void {
+                            abort_unless($records->every(fn (Project $project) => static::canEdit($project)), 403);
                             $updatedCount = 0;
                             $projectsWithProgress = [];
 
@@ -904,7 +936,8 @@ class ProjectResource extends Resource
 
                             return Excel::download(new ProjectMultiSheetExport($selectedIds, $groupBy), $fileName);
                         }),
-                    Tables\Actions\DeleteBulkAction::make(),
+                    Tables\Actions\DeleteBulkAction::make()
+                        ->before(fn (Collection $records) => abort_unless($records->every(fn (Project $project) => static::canDelete($project)), 403)),
                 ]),
             ]);
     }
@@ -933,6 +966,11 @@ class ProjectResource extends Resource
         ];
     }
 
+    public static function shouldRegisterNavigation(): bool
+    {
+        return parent::shouldRegisterNavigation() && PathPermission::allows(auth()->user(), 'projects');
+    }
+
     public static function getNavigationBadge(): ?string
     {
         return (string) static::openProjectsQuery()->count();
@@ -941,7 +979,7 @@ class ProjectResource extends Resource
     /** Projects counted in the sidebar badges: not completed, for active clients. */
     protected static function openProjectsQuery(): \Illuminate\Database\Eloquent\Builder
     {
-        return static::getModel()::query()
+        return static::getEloquentQuery()
             ->whereHas('client', fn ($query) => $query->where('status', 'Active'))
             ->where('status', '!=', 'completed');
     }
@@ -992,16 +1030,16 @@ class ProjectResource extends Resource
         return ['name', 'pic.name']; // Add PIC name to searchable attributes
     }
 
-    public static function getGlobalSearchResultUrl(Model $record): string
+    public static function getGlobalSearchResultUrl(Model $record): ?string
     {
-        return ProjectResource::getUrl('view', ['record' => $record]);
+        return static::canView($record) ? static::getUrl('view', ['record' => $record]) : null;
     }
 
 
     public static function sendProjectNotifications(string $title, string $body, $project, string $type = 'info', ?string $action = null): void
     {
         // Create the notification template
-        $notificationTemplate = Notification::make()
+        $notificationTemplate = WorkspaceNotification::forProject($project->id)
             ->title($title)
             ->body($body)
             ->icon(match ($type) {
@@ -1041,7 +1079,7 @@ class ProjectResource extends Resource
             // Process in chunks for large recipient lists
             foreach ($recipients->chunk(50) as $chunk) {
                 foreach ($chunk as $user) {
-                    $notificationTemplate->sendToDatabase($user)->broadcast($user);
+                    $notificationTemplate->deliver($user, broadcast: true);
                 }
             }
         });

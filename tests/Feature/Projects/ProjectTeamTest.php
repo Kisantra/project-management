@@ -5,6 +5,7 @@ namespace Tests\Feature\Projects;
 use App\Livewire\Projects\Components\ProjectMember;
 use App\Livewire\Projects\Components\ProjectPersonInCharge;
 use App\Models\Client;
+use App\Models\Department;
 use App\Models\Project;
 use App\Models\User;
 use Filament\Notifications\DatabaseNotification;
@@ -26,18 +27,25 @@ class ProjectTeamTest extends TestCase
     {
         parent::setUp();
         Notification::fake();
-        $this->actor = User::factory()->create();
+        $department = Department::create(['name' => 'Tim uji']);
+        $this->actor = User::factory()->create(['department_id' => $department->id]);
+        $this->enterFixtureWorkspace($this->actor, $department);
         $this->actingAs($this->actor);
         $client = Client::withoutEvents(fn () => Client::create(['name' => 'Klien uji tim', 'status' => 'Active']));
         $this->project = Project::withoutEvents(fn () => Project::create([
-            'client_id' => $client->id, 'name' => 'Proyek uji tim', 'status' => 'analysis', 'type' => 'single', 'due_date' => today(),
+            'client_id' => $client->id, 'department_id' => $department->id, 'name' => 'Proyek uji tim', 'status' => 'analysis', 'type' => 'single', 'due_date' => today(),
         ]));
     }
 
     public function test_picker_adds_multiple_members_once_and_removal_is_scoped(): void
     {
         $this->actor->assignRole(Role::findOrCreate('super-admin', 'web'));
-        [$a, $b] = User::factory()->count(2)->create(['status' => 'active']);
+        [$a, $b] = User::factory()->count(2)->create(['status' => 'active', 'department_id' => $this->project->department_id]);
+        $permission = Permission::create(['name' => 'team-read', 'guard_name' => 'web', 'http_path' => 'projects/*']);
+        $this->enterFixtureWorkspace($a, $this->project->department);
+        $this->enterFixtureWorkspace($b, $this->project->department);
+        $a->givePermissionTo($permission);
+        $b->givePermissionTo($permission);
         $page = Livewire::test(ProjectMember::class, ['project' => $this->project])->assertSee('Belum ada anggota tim')
             ->mountAction('addMembers')->assertSee($a->email)->assertSee($b->email)
             ->callMountedAction()->assertHasActionErrors(['user_ids' => 'required']);
@@ -76,7 +84,7 @@ class ProjectTeamTest extends TestCase
     {
         $this->actor->assignRole(Role::findOrCreate('project-manager', 'web'));
         $this->actor->givePermissionTo(Permission::create(['name' => 'team-test-'.$this->project->id,
-            'guard_name' => 'web', 'http_path' => 'projects/'.$this->project->id]));
+            'guard_name' => 'web', 'http_path' => 'projects/'.$this->project->id.'/edit']));
         $this->actor->userClients()->create(['client_id' => $this->project->client_id]);
         [$eligible, $inactive, $client, $outside] = User::factory()->count(4)->create(['status' => 'active']);
         foreach ([$eligible, $inactive, $client] as $member) {
@@ -107,7 +115,9 @@ class ProjectTeamTest extends TestCase
     public function test_pic_picker_only_commits_a_confirmed_choice_from_the_client(): void
     {
         $this->actor->assignRole(Role::findOrCreate('super-admin', 'web'));
-        [$eligible, $other] = User::factory()->count(2)->create();
+        [$eligible, $other] = User::factory()->count(2)->create(['department_id' => $this->project->department_id]);
+        $this->enterFixtureWorkspace($eligible, $this->project->department);
+        $eligible->givePermissionTo(Permission::create(['name' => 'pic-read', 'guard_name' => 'web', 'http_path' => 'projects/*']));
         $eligible->userClients()->create(['client_id' => $this->project->client_id]);
         $picker = Livewire::test(ProjectPersonInCharge::class, ['project' => $this->project])
             ->call('openChangePicModal')->assertActionMounted('choosePic')->assertSee($eligible->email)->assertDontSee($other->email)

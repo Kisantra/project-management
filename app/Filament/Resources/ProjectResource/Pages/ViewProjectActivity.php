@@ -18,11 +18,13 @@ class ViewProjectActivity extends Page
     protected static ?string $title = 'Project Activity Log';
     protected static ?string $navigationIcon = 'heroicon-o-clock';
 
+    #[\Livewire\Attributes\Locked]
     public $record;
     public $activities;
 
     public function mount(Project $record): void
     {
+        abort_unless($record->isInStaffWorkspace(auth()->user()), 404);
         $this->record = $record;
         $this->loadActivities();
     }

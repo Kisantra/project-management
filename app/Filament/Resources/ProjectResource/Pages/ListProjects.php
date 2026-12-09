@@ -22,6 +22,7 @@ class ListProjects extends Page
         return [
             Actions\CreateAction::make()
                 ->url(fn () => ProjectResource::getUrl('create'))
+                ->visible(fn () => ProjectResource::canCreate())
                 ->label('New Project'),
         ];
     }

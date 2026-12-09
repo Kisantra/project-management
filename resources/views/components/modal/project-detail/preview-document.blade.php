@@ -34,7 +34,7 @@
     <div class="flex flex-wrap items-center gap-2 mt-2 sm:mt-0">
         @if (
         $previewingDocument &&
-        !auth()->user()->hasRole(['staff', 'client']))
+        $this->canReviewDocument())
         <!-- Status Dropdown -->
         <x-filament::dropdown placement="bottom-end">
             <x-slot name="trigger">
@@ -126,7 +126,7 @@
         Download
     </x-filament::button>
 
-    <x-filament::button x-data="{}"
+    <x-filament::button :disabled="! $this->canEditDocument()" x-data="{}"
         x-on:click="$dispatch('open-modal', { id: 'confirm-delete-modal-{{ $previewingDocument->id }}' })"
         color="danger" size="sm" class="flex-1 justify-center">
         <x-heroicon-m-trash class="w-4 h-4 mr-1" />
@@ -377,7 +377,7 @@
                         </h3>
                         <div class="flex items-center gap-2">
                             <span class="text-xs text-gray-500 dark:text-gray-400">Private to staff</span>
-                            <button @click="showNotesForm = !showNotesForm" type="button"
+                            <button @disabled(! $this->canEditDocument()) @click="showNotesForm = !showNotesForm" type="button"
                                 class="inline-flex items-center justify-center p-1 rounded-md text-gray-400 hover:text-gray-500 dark:text-gray-500 dark:hover:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-primary-500 dark:focus:ring-primary-400 transition-colors">
                                 <x-heroicon-o-pencil-square x-show="!showNotesForm" class="w-5 h-5" />
                                 <x-heroicon-o-x-mark x-show="showNotesForm" class="w-5 h-5" />
@@ -421,7 +421,7 @@
                                 <x-heroicon-o-document-text class="w-6 h-6 text-gray-400 dark:text-gray-500" />
                             </div>
                             <p class="text-sm text-gray-500 dark:text-gray-400">No notes added yet</p>
-                            <button @click="showNotesForm = true" type="button"
+                            <button @disabled(! $this->canEditDocument()) @click="showNotesForm = true" type="button"
                                 class="mt-3 inline-flex items-center px-3 py-1.5 text-xs font-medium rounded-md text-primary-600 dark:text-primary-400 bg-primary-50 dark:bg-primary-900/20 hover:bg-primary-100 dark:hover:bg-primary-900/30 focus:outline-none focus:ring-2 focus:ring-primary-500 dark:focus:ring-primary-400 transition-colors">
                                 <x-heroicon-o-pencil class="w-3.5 h-3.5 mr-1" />
                                 <span>Add Notes</span>

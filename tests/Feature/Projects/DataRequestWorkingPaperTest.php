@@ -43,9 +43,10 @@ class DataRequestWorkingPaperTest extends TestCase
         config(['broadcasting.default' => 'null']);
         $user = User::factory()->create();
         $user->assignRole(Role::findOrCreate('super-admin', 'web'));
+        $this->enterFixtureWorkspace($user);
         $this->actingAs($user);
         $this->client = Client::withoutEvents(fn () => Client::create(['name' => 'Klien uji D', 'status' => 'Active']));
-        $this->project = Project::withoutEvents(fn () => Project::create(['client_id' => $this->client->id,
+        $this->project = Project::withoutEvents(fn () => Project::create(['department_id' => $this->workspaceFixture()->department_id, 'client_id' => $this->client->id,
             'status' => 'analysis', 'type' => 'single', 'name' => 'Proyek permintaan', 'due_date' => now()->addMonth()]));
         $this->sheet = $this->openSheet()->assertSee('Buat lembar D-1')->call('createPaper')->assertSet('editor', 'd_schedule')
             ->set('form.name', 'Permintaan uji')->set('form.tax_year', 2023)->set('form.requested_at', '2026-12-01')

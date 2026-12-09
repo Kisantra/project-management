@@ -3,7 +3,7 @@
 namespace App\Livewire\Client\Management;
 
 use App\Models\Client;
-use App\Models\Project;
+use App\Filament\Resources\ProjectResource;
 use App\Models\User;
 use App\Models\UserProject;
 use Filament\Forms\Concerns\InteractsWithForms;
@@ -31,7 +31,7 @@ class TimTab extends Component implements HasForms
     public $selectedProjectId = null;
     public $userId = null;
     public $role = '';
-    public $specializations = '';
+    public $specializations = [];
     public $assignedDate = '';
     public $editingId = null;
     
@@ -47,11 +47,7 @@ class TimTab extends Component implements HasForms
     public function loadData()
     {
         if (!$this->dataLoaded) {
-            $this->projects = $this->client->projects()
-                ->with(['userProjects.user'])
-                ->orderBy('created_at', 'desc')
-                ->get();
-            
+            $this->refreshData();
             $this->dataLoaded = true;
         }
     }
@@ -66,7 +62,7 @@ class TimTab extends Component implements HasForms
                             ->schema([
                                 Select::make('selectedProjectId')
                                     ->label('Project')
-                                    ->options($this->client->projects()->pluck('name', 'id'))
+                                    ->options($this->client->projects()->readableByStaff(auth()->user())->pluck('name', 'id'))
                                     ->required()
                                     ->searchable()
                                     ->dehydrated()
@@ -177,9 +173,18 @@ class TimTab extends Component implements HasForms
         $this->dispatch('open-modal', id: 'assign-member-modal');
     }
 
+    private function editableMembership(int $id): UserProject
+    {
+        $membership = UserProject::with(['user', 'project'])->whereHas('project', fn ($projects) => $projects
+            ->where('client_id', $this->client->id)->readableByStaff(auth()->user()))->findOrFail($id);
+        abort_unless(ProjectResource::canEdit($membership->project), 403);
+
+        return $membership;
+    }
+
     public function openEditModal($membershipId)
     {
-        $membership = UserProject::with('user', 'project')->find($membershipId);
+        $membership = $this->editableMembership($membershipId);
         
         if ($membership) {
             $this->editingId = $membershipId;
@@ -202,11 +207,15 @@ class TimTab extends Component implements HasForms
     {
         $data = $this->form->getState();
         
+        $membership = $this->editingId ? $this->editableMembership($this->editingId) : null;
+        $projectId = $membership?->project_id ?? $data['selectedProjectId'] ?? null;
+        $userId = $membership?->user_id ?? $data['userId'] ?? null;
+        if ($projectId && ! $membership) {
+            $project = $this->client->projects()->readableByStaff(auth()->user())->findOrFail($projectId);
+            abort_unless(ProjectResource::canEdit($project), 403);
+        }
+
         try {
-            // Saat editing, gunakan selectedProjectId dari property, bukan dari form
-            $projectId = $this->editingId ? $this->selectedProjectId : ($data['selectedProjectId'] ?? null);
-            $userId = $this->editingId ? $this->userId : ($data['userId'] ?? null);
-            
             // Validasi
             if (!$projectId || !$userId) {
                 Notification::make()
@@ -226,8 +235,8 @@ class TimTab extends Component implements HasForms
                 'assigned_date' => $data['assignedDate'] ?? now(),
             ];
 
-            if ($this->editingId) {
-                UserProject::find($this->editingId)->update($memberData);
+            if ($membership) {
+                $membership->update($memberData);
                 $message = 'Anggota tim berhasil diperbarui!';
             } else {
                 // Check if already exists
@@ -282,7 +291,7 @@ class TimTab extends Component implements HasForms
                 return;
             }
             
-            $membership = UserProject::find($this->memberToDelete);
+            $membership = $this->editableMembership($this->memberToDelete);
             if ($membership) {
                 $membership->delete();
                 $this->refreshData();
@@ -308,7 +317,7 @@ class TimTab extends Component implements HasForms
 
     public function refreshData()
     {
-        $this->projects = $this->client->projects()
+        $this->projects = $this->client->projects()->readableByStaff(auth()->user())
             ->with(['userProjects.user'])
             ->orderBy('created_at', 'desc')
             ->get();
@@ -330,7 +339,7 @@ class TimTab extends Component implements HasForms
     {
         $this->userId = null;
         $this->role = '';
-        $this->specializations = '';
+        $this->specializations = [];
         $this->assignedDate = '';
         $this->editingId = null;
         

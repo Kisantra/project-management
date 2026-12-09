@@ -621,7 +621,7 @@ class DailyTaskFilterComponent extends Component implements HasForms
      */
     protected function getProjectOptions(): array
     {
-        return Project::pluck('name', 'id')->toArray();
+        return Project::readableByStaff(auth()->user())->pluck('name', 'id')->toArray();
     }
 
     /**

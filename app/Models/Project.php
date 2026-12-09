@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -10,6 +11,8 @@ use Spatie\Activitylog\Traits\LogsActivity;
 use Spatie\Activitylog\LogOptions;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use App\Traits\Trackable;
+use App\Support\Access\PathPermission;
+use Illuminate\Support\Str;
 use App\Support\Ui\Tone;
 
 class Project extends Model
@@ -119,6 +122,71 @@ class Project extends Model
     public function childProjects(): HasMany
     {
         return $this->hasMany(Project::class, 'parent_project_id');
+    }
+
+    /** Department boundary for internal project reads. Module and action permissions apply separately. */
+    public function scopeInStaffWorkspace(Builder $query, ?User $user): Builder
+    {
+        $department = $user?->activeWorkspace()?->department_id;
+        if (! $department || $user->departmentBlocks('projects')) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        return $query->where($query->qualifyColumn('department_id'), $department);
+    }
+
+    /** Visible project details, including roles granted access to individual records. */
+    public function scopeReadableByStaff(Builder $query, ?User $user): Builder
+    {
+        $query->inStaffWorkspace($user);
+        if (! $user?->hasProjectWorkspace() || $user->isSuperAdmin()) {
+            return $query;
+        }
+
+        $patterns = $user->getAllPermissions()->flatMap(fn ($p) => PathPermission::patterns($p->http_path))->unique();
+        $ids = [];
+        foreach ($patterns as $pattern) {
+            if (str_ends_with($pattern, '/*')) {
+                if (Str::is(substr($pattern, 0, -2), 'projects')) {
+                    return $query;
+                }
+                continue;
+            }
+            if (in_array($pattern, ['projects*', '*'], true)) {
+                return $query;
+            }
+            if (preg_match('~^projects/([0-9]+)$~D', $pattern, $match)) {
+                $ids[] = $match[1];
+            } elseif (str_contains($pattern, '*') && substr_count($pattern, '/') <= 1 && Str::is(explode('/', $pattern)[0], 'projects')) {
+                // Custom globs use the same matcher as opening a project directly.
+                $ids = self::inStaffWorkspace($user)->pluck('id')
+                    ->filter(fn ($id) => $patterns->contains(fn ($p) => PathPermission::matches($p, "projects/$id")))
+                    ->all();
+                break;
+            }
+        }
+
+        return $query->whereIntegerInRaw($query->qualifyColumn('id'), $ids);
+    }
+
+    /** Validate an optional project selected in another module before saving its record. */
+    public static function authorizeSelection(?User $viewer, ?int $projectId): void
+    {
+        if ($projectId !== null) {
+            abort_unless(static::readableByStaff($viewer)->whereKey($projectId)->exists(), 404);
+        }
+    }
+
+    public function isReadableBy(?User $user): bool
+    {
+        return $this->isInStaffWorkspace($user) && PathPermission::allows($user, 'projects/'.$this->getKey());
+    }
+
+    public function isInStaffWorkspace(?User $user): bool
+    {
+        return $this->department_id !== null
+            && $this->department_id == $user?->activeWorkspace()?->department_id
+            && ! $user->departmentBlocks('projects');
     }
 
     public function department()

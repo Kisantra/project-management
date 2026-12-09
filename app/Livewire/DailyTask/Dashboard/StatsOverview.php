@@ -50,7 +50,7 @@ class StatsOverview extends BaseWidget
     protected function getStats(): array
     {
         // Base query dengan filter tanggal
-        $baseQuery = DailyTask::whereBetween('task_date', [
+        $baseQuery = DailyTask::inProjectWorkspace(auth()->user())->whereBetween('task_date', [
             $this->fromDate->format('Y-m-d'),
             $this->toDate->format('Y-m-d')
         ]);
@@ -80,7 +80,7 @@ class StatsOverview extends BaseWidget
         // Query untuk task yang assigned ke user yang sedang login (dengan filter)
         $myTaskStats = null;
         if (auth()->check()) {
-            $myTaskQuery = DailyTask::whereHas('assignments', function($query) {
+            $myTaskQuery = DailyTask::inProjectWorkspace(auth()->user())->whereHas('assignments', function($query) {
                 $query->where('user_id', auth()->id());
             })
             ->whereBetween('task_date', [

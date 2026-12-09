@@ -70,6 +70,10 @@ class ViewProject extends ViewRecord
     {
         parent::mount($record);
 
+        if (! ProjectResource::canEdit($this->record)) {
+            return;
+        }
+
         $this->updateRequiredDocumentStatuses();
         $this->updateProjectStepStatus();
         $this->updateProjectStatus();
@@ -83,12 +87,23 @@ class ViewProject extends ViewRecord
         return $this->record->name;
     }
 
+    protected function getAdjacentRecord(string $direction): ?\Illuminate\Database\Eloquent\Model
+    {
+        $column = config('filament-record-nav.order_column', 'id');
+        $previous = $direction === 'previous';
+        $order = config("filament-record-nav.{$direction}_direction", $previous ? 'desc' : 'asc');
+
+        return ProjectResource::getEloquentQuery()->where($column, $previous ? '<' : '>', $this->record->{$column})
+            ->orderBy($column, $order)->first();
+    }
+
     protected function getViewData(): array
     {
         // The checklist table reads every step's tasks, documents, latest file
         // uploader and reviewer; load them once instead of per row.
         $this->record->loadMissing([
-            'client', 'pic', 'teamMembers', 'sop', 'department', 'statusRecord', 'parentProject',
+            'client', 'pic', 'teamMembers', 'sop', 'department', 'statusRecord',
+            'parentProject' => fn ($parents) => $parents->inStaffWorkspace(auth()->user()),
             'steps.tasks.comments',
             'steps.requiredDocuments.submittedDocuments.user',
             'steps.requiredDocuments.reviewer',
@@ -117,7 +132,7 @@ class ViewProject extends ViewRecord
      */
     public function isProjectLocked(): bool
     {
-        return $this->record->status === 'completed' || $this->isClientInactive();
+        return ! ProjectResource::canEdit($this->record) || $this->record->status === 'completed' || $this->isClientInactive();
     }
 
     public function canDeleteProjectSteps(): bool
@@ -278,6 +293,9 @@ class ViewProject extends ViewRecord
 
     public function toggleTaskStatus(Task $task): void
     {
+        abort_unless(ProjectResource::canEdit($this->record), 403);
+        abort_unless($task->projectStep?->project_id == $this->record->id, 404);
+
         if ($this->isClientInactive()) {
             Notification::make()
                 ->title('Client is inactive')
@@ -309,6 +327,9 @@ class ViewProject extends ViewRecord
 
     public function updateDocumentStatus(RequiredDocument $document, string $status): void
     {
+        abort_unless(ProjectResource::canEdit($this->record), 403);
+        abort_unless($document->projectStep?->project_id == $this->record->id, 404);
+
         if ($this->isClientInactive()) {
             Notification::make()
                 ->title('Client is inactive')
@@ -327,6 +348,7 @@ class ViewProject extends ViewRecord
             return;
         }
 
+        abort_if(in_array($status, ['approved', 'approved_without_document', 'rejected'], true) && auth()->user()->hasRole(['staff', 'client']), 403);
         $document->status = $status;
         $document->save();
 
@@ -341,6 +363,8 @@ class ViewProject extends ViewRecord
     // Step Status Management
     public function updateStepStatus(string $status): void
     {
+        abort_unless(ProjectResource::canEdit($this->record), 403);
+
         $this->record->status = $status;
         $this->record->save();
 
@@ -606,7 +630,7 @@ class ViewProject extends ViewRecord
         // Check if client is inactive
         $clientInactive = $this->isClientInactive();
 
-        if (!$hasRequiredRole) {
+        if (!$hasRequiredRole || ! ProjectResource::canEdit($this->record)) {
             return [
                 PreviousRecordAction::make()->color('gray'),
                 NextRecordAction::make()->color('gray'),
@@ -972,9 +996,12 @@ class ViewProject extends ViewRecord
                     // Proses dokumen yang dipilih dari langkah proyek
                     $copiedDocumentFiles = [];
                     if (!empty($data['copy_document_ids'])) {
-                        $submittedDocs = \App\Models\SubmittedDocument::with([
-                            'requiredDocument.projectStep',
-                        ])->whereIn('id', $data['copy_document_ids'])->get();
+                        $selectedIds = array_unique($data['copy_document_ids']);
+                        $submittedDocs = \App\Models\SubmittedDocument::with('requiredDocument.projectStep')
+                            ->whereHas('requiredDocument.projectStep', fn ($steps) => $steps->where('project_id', $this->record->id))
+                            ->whereIn('status', ['approved', 'uploaded', 'pending_review'])
+                            ->whereKey($selectedIds)->get();
+                        abort_unless($submittedDocs->count() === count($selectedIds), 404);
 
                         foreach ($submittedDocs as $doc) {
                             $filePath = $doc->file_path;
@@ -1339,7 +1366,8 @@ class ViewProject extends ViewRecord
             return;
         }
 
-        $task = Task::find($this->selectedTaskId);
+        $task = Task::whereHas('projectStep', fn ($step) => $step->where('project_id', $this->record->id))
+            ->findOrFail($this->selectedTaskId);
         $oldStatus = $task->status;
 
         $task->status = $this->newTaskStatus;
@@ -1409,6 +1437,8 @@ class ViewProject extends ViewRecord
      */
     public function removeDeliverableFile(int $index): void
     {
+        abort_unless(ProjectResource::canEdit($this->record), 403);
+
         if ($this->isClientInactive()) {
             Notification::make()
                 ->title('Client is inactive')

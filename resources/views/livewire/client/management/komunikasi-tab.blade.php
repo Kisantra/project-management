@@ -1,53 +1,20 @@
 <div class="space-y-6">
-    {{-- Header Section --}}
-    <div class="rounded-2xl bg-gradient-to-r from-gray-50 to-gray-100 p-6 dark:from-gray-800 dark:to-gray-900">
-        <div class="flex items-center justify-between">
-            <div>
-                <h2 class="text-2xl font-bold text-gray-900 dark:text-white">
-                    Riwayat Komunikasi & Catatan
-                </h2>
-                <p class="mt-1 text-sm text-gray-600 dark:text-gray-400">
-                    Dokumentasi seluruh interaksi dengan klien {{ $client->name }}
-                </p>
-            </div>
-        </div>
-    </div>
+    <header class="client-panel-heading">
+        <h2>Riwayat komunikasi</h2>
+    </header>
 
-    {{-- Stats Cards --}}
-    <div class="grid grid-cols-1 gap-4 sm:grid-cols-4">
-        @php
-        $stats = [
-            ['label' => 'Total Komunikasi', 'value' => $communications->count(), 'icon' => 'heroicon-o-chat-bubble-left-right', 'color' => 'text-blue-600 dark:text-blue-400'],
-            ['label' => 'Meeting', 'value' => $communications->where('type', 'meeting')->count(), 'icon' => 'heroicon-o-calendar', 'color' => 'text-green-600 dark:text-green-400'],
-            ['label' => 'Email', 'value' => $communications->where('type', 'email')->count(), 'icon' => 'heroicon-o-envelope', 'color' => 'text-purple-600 dark:text-purple-400'],
-            ['label' => 'Telepon', 'value' => $communications->where('type', 'phone')->count(), 'icon' => 'heroicon-o-phone', 'color' => 'text-orange-600 dark:text-orange-400'],
-        ];
-        @endphp
-
-        @foreach($stats as $stat)
-        <div class="rounded-xl bg-white p-5 shadow-sm dark:bg-gray-800">
-            <div class="flex items-center justify-between">
-                <div>
-                    <p class="text-sm font-medium text-gray-600 dark:text-gray-400">
-                        {{ $stat['label'] }}
-                    </p>
-                    <p class="mt-1 text-3xl font-bold text-gray-900 dark:text-white">
-                        {{ $stat['value'] }}
-                    </p>
-                </div>
-                <div class="flex h-12 w-12 items-center justify-center rounded-lg bg-gray-100 dark:bg-gray-700">
-                    <x-filament::icon :icon="$stat['icon']" class="h-6 w-6 {{ $stat['color'] }}" />
-                </div>
-            </div>
-        </div>
-        @endforeach
-    </div>
+    <x-client-management.stat-strip :items="[
+            'Semua interaksi' => $communications->count(),
+            'Pertemuan' => $communications->where('type', 'meeting')->count(),
+            'Email' => $communications->where('type', 'email')->count(),
+            'Telepon' => $communications->where('type', 'phone')->count(),
+        ]" />
 
     {{-- Communication Timeline (Read-Only) --}}
     <div class="space-y-4">
         @forelse($communications as $index => $communication)
-        <div wire:click="openDetailModal({{ $communication->id }})"
-            class="group relative cursor-pointer rounded-xl bg-white shadow-sm transition-all hover:shadow-lg hover:scale-[1.01] dark:bg-gray-800">
+        <div
+            class="group relative cursor-pointer rounded-xl border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-800">
             {{-- Timeline Line --}}
             @if(!$loop->last)
             <div class="absolute left-[52px] top-[60px] h-full w-px bg-gray-200 dark:bg-gray-700"></div>
@@ -122,11 +89,9 @@
 
                         {{-- View Detail Button --}}
                         <div class="mt-4">
-                            <span
-                                class="inline-flex items-center gap-2 text-sm font-medium text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300">
-                                Lihat Detail
-                                <x-filament::icon icon="heroicon-o-arrow-right" class="h-4 w-4" />
-                            </span>
+                            <button type="button" wire:click="openDetailModal({{ $communication->id }})" class="client-card-link inline-flex items-center gap-2 text-sm font-semibold text-primary-700 dark:text-primary-300" aria-label="Lihat detail {{ $communication->title }}">
+                                Lihat detail <x-heroicon-m-arrow-right class="h-4 w-4" aria-hidden="true" />
+                            </button>
                         </div>
                     </div>
                 </div>

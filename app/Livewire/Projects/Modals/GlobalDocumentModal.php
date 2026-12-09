@@ -2,6 +2,8 @@
 
 namespace App\Livewire\Projects\Modals;
 
+use App\Support\Access\WorkspaceNotification;
+use App\Livewire\Projects\Concerns\AuthorizesProjectDocument;
 use Livewire\Component;
 use App\Models\RequiredDocument;
 use App\Models\SubmittedDocument;
@@ -20,6 +22,8 @@ use File;
 
 class GlobalDocumentModal extends Component implements HasForms
 {
+    use AuthorizesProjectDocument;
+
     use InteractsWithForms;
 
     protected $listeners = [
@@ -110,7 +114,12 @@ class GlobalDocumentModal extends Component implements HasForms
     {
         $this->dispatch('close-modal', id: 'database-notifications');
         $this->dispatch('open-modal', id: 'documentModal');
-        $this->document = RequiredDocument::find($documentId);
+        $this->document = RequiredDocument::whereHas('projectStep.project', fn ($projects) => $projects->inStaffWorkspace(auth()->user()))
+            ->findOrFail($documentId);
+        $this->authorizeDocumentView();
+        $this->closePreview();
+        $this->documentBeingRejected = null;
+        $this->editingCommentId = null;
         
         // Set client inactive status
         $this->isClientInactive = $this->document->projectStep->project->client->status === 'Inactive';
@@ -203,6 +212,8 @@ class GlobalDocumentModal extends Component implements HasForms
 
     public function uploadDocument(): void
     {
+        abort_unless($this->canEditDocument(), 403);
+
         $data = $this->uploadFileForm->getState();
 
         // Check if document is an array (multiple files)
@@ -261,11 +272,13 @@ class GlobalDocumentModal extends Component implements HasForms
 
     public function addComment(): void
     {
+        abort_unless($this->canEditDocument(), 403);
+
         $data = $this->createCommentForm->getState();
 
         if ($this->editingCommentId) {
             // Update existing comment
-            $comment = Comment::findOrFail($this->editingCommentId);
+            $comment = $this->document->comments()->findOrFail($this->editingCommentId);
 
             if ($comment->user_id !== auth()->id()) {
                 throw new \Exception('Unauthorized action.');
@@ -352,7 +365,7 @@ class GlobalDocumentModal extends Component implements HasForms
             }
 
             // Send a mention notification to the user
-            Notification::make()
+            WorkspaceNotification::forProject($this->document->projectStep->project_id)
                 ->title('You were mentioned in a comment')
                 ->body(sprintf(
                     '<strong>%s</strong> mentioned you in a comment on document <strong>%s</strong> for project <strong>%s</strong> (%s)',
@@ -369,14 +382,15 @@ class GlobalDocumentModal extends Component implements HasForms
                         ->markAsRead(),
                 ])
                 ->color('warning')
-                ->sendToDatabase($user)
-                ->broadcast($user);
+                ->deliver($user, broadcast: true);
         }
     }
 
     public function editComment(int $commentId): void
     {
-        $comment = Comment::findOrFail($commentId);
+        abort_unless($this->canEditDocument(), 403);
+
+        $comment = $this->document->comments()->findOrFail($commentId);
 
         if ($comment->user_id !== auth()->id()) {
             Notification::make()
@@ -396,7 +410,9 @@ class GlobalDocumentModal extends Component implements HasForms
 
     public function deleteComment(int $commentId): void
     {
-        $comment = Comment::findOrFail($commentId);
+        abort_unless($this->canEditDocument(), 403);
+
+        $comment = $this->document->comments()->findOrFail($commentId);
 
         if ($comment->user_id !== auth()->id()) {
             Notification::make()
@@ -417,6 +433,9 @@ class GlobalDocumentModal extends Component implements HasForms
 
     public function viewDocument(SubmittedDocument $submission): void
     {
+        $this->authorizeDocumentView();
+        $this->ensureOwnSubmission($submission);
+
         $this->previewingDocument = $submission;
         $this->previewUrl = Storage::disk('public')->url($submission->file_path);
 
@@ -428,7 +447,7 @@ class GlobalDocumentModal extends Component implements HasForms
         // Only update status if:
         // 1. The document is in 'uploaded' status
         // 2. The user is not a staff or client
-        if ($submission->status === 'uploaded' && !auth()->user()->hasRole(['staff', 'client'])) {
+        if ($submission->status === 'uploaded' && $this->canReviewDocument()) {
             // Change status to pending_review
             $oldStatus = $submission->status;
             $submission->status = 'pending_review';
@@ -458,7 +477,9 @@ class GlobalDocumentModal extends Component implements HasForms
 
     public function downloadDocument($documentId)
     {
-        $document = SubmittedDocument::find($documentId);
+        $this->authorizeDocumentView();
+
+        $document = $this->document->submittedDocuments()->find($documentId);
         if (!$document)
             return;
 
@@ -492,8 +513,10 @@ class GlobalDocumentModal extends Component implements HasForms
 
     public function removeDocument(int $documentId): void
     {
+        abort_unless($this->canEditDocument(), 403);
+
         try {
-            $submission = SubmittedDocument::findOrFail($documentId);
+            $submission = $this->document->submittedDocuments()->findOrFail($documentId);
             Storage::disk('public')->delete($submission->file_path);
             $submission->delete();
 
@@ -515,6 +538,9 @@ class GlobalDocumentModal extends Component implements HasForms
 
     public function updateStatus(string $status): void
     {
+        abort_unless($this->canEditDocument(), 403);
+        abort_if(in_array($status, ['approved', 'approved_without_document', 'rejected'], true) && ! $this->canReviewDocument(), 403);
+
         $oldStatus = $this->document->status;
         $this->document->status = $status;
         $this->document->save();
@@ -561,7 +587,7 @@ class GlobalDocumentModal extends Component implements HasForms
         ?string $notificationAction = null
     ): void {
         // Create the notification
-        $notification = Notification::make()
+        $notification = WorkspaceNotification::forProject($this->document->projectStep->project_id)
                     ->title($title)
                     ->body($body)
                     ->icon($this->getNotificationIcon($type, $notificationAction))
@@ -601,8 +627,7 @@ class GlobalDocumentModal extends Component implements HasForms
         foreach ($projectUsers as $user) {
             $notification->icon($this->getNotificationIcon($type, $notificationAction))
                 ->color($type)
-                ->sendToDatabase($user)
-                ->broadcast($user);
+                ->deliver($user, broadcast: true);
         }
 
         // Send UI notification to current user
@@ -672,6 +697,10 @@ class GlobalDocumentModal extends Component implements HasForms
      */
     public function calculateOverallStatus(): void
     {
+        if (! $this->canEditDocument()) {
+            $this->overallStatus = $this->document->status;
+            return;
+        }
         $submissions = $this->document->submittedDocuments;
 
         if ($submissions->count() === 0) {
@@ -729,6 +758,8 @@ class GlobalDocumentModal extends Component implements HasForms
      */
     public function approveDocumentWithoutUpload(): void
     {
+        abort_unless($this->canReviewDocument(), 403);
+
         try {
             $oldStatus = $this->document->status;
             
@@ -836,9 +867,13 @@ class GlobalDocumentModal extends Component implements HasForms
      */
     public function saveDocumentNotes(): void
     {
+        abort_unless($this->canEditDocument(), 403);
+
         if (!$this->previewingDocument) {
             return;
         }
+
+        $this->ensureOwnSubmission($this->previewingDocument);
 
         try {
             $data = $this->documentNotesForm->getState();
@@ -882,6 +917,8 @@ class GlobalDocumentModal extends Component implements HasForms
      */
     public function downloadAllDocuments()
     {
+        $this->authorizeDocumentView();
+
         try {
             $documents = $this->document->submittedDocuments;
 
@@ -1029,6 +1066,9 @@ class GlobalDocumentModal extends Component implements HasForms
      */
     public function updateDocumentStatus(SubmittedDocument $submission, string $status): void
     {
+        abort_unless($this->canReviewDocument(), 403);
+        $this->ensureOwnSubmission($submission);
+
         try {
             if ($status === 'rejected') {
                 $this->openRejectionModal($submission);
@@ -1096,6 +1136,9 @@ class GlobalDocumentModal extends Component implements HasForms
      */
     public function openRejectionModal(SubmittedDocument $document): void
     {
+        abort_unless($this->canReviewDocument(), 403);
+        $this->ensureOwnSubmission($document);
+
         $this->documentBeingRejected = $document;
 
         // Reset rejection form
@@ -1110,9 +1153,13 @@ class GlobalDocumentModal extends Component implements HasForms
      */
     public function submitRejection(): void
     {
+        abort_unless($this->canReviewDocument(), 403);
+
         if (!$this->documentBeingRejected) {
             return;
         }
+
+        $this->ensureOwnSubmission($this->documentBeingRejected);
 
         // Validate rejection reason
         $this->validate([
@@ -1354,6 +1401,8 @@ class GlobalDocumentModal extends Component implements HasForms
      */
     public function approveAllDocuments(): void
     {
+        abort_unless($this->canReviewDocument(), 403);
+
         try {
             // Get all documents except rejected ones
             $documents = $this->document->submittedDocuments()

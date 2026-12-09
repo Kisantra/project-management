@@ -50,6 +50,9 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        \Illuminate\Support\Facades\Event::listen(\Illuminate\Notifications\Events\NotificationSending::class,
+            \App\Support\Access\WorkspaceNotification::beforeSending(...));
+
         $this->loadTranslationsFrom(base_path('lang'), 'kisantra');
 
         // Ensure the file cache directory tree exists on every boot.
@@ -77,6 +80,28 @@ class AppServiceProvider extends ServiceProvider
 
         DatabaseNotifications::trigger('filament.notifications.database-notifications-trigger');
 
+        Livewire::addPersistentMiddleware([\App\Http\Middleware\EnsureProjectWorkspace::class, \App\Http\Middleware\AuthorizePanelPath::class]);
+
+        // Project creation forms can stay open in another tab while the user switches workspace.
+        Livewire::listen('dehydrate', function ($component, $context) {
+            if ($component instanceof \App\Filament\Resources\ProjectResource\Pages\CreateProject
+                || $component instanceof \App\Filament\Resources\ClientIntakeResource\Pages\ProsesClientIntake
+                || $component instanceof \App\Livewire\Client\Management\ProjekTab) {
+                $context->addMemo('projectWorkspace', auth()->user()?->activeWorkspace()?->id);
+            }
+        });
+        Livewire::listen('hydrate', function ($component, $memo) {
+            if (array_key_exists('projectWorkspace', $memo)) {
+                abort_unless($memo['projectWorkspace'] === auth()->user()?->activeWorkspace()?->id, 409,
+                    'Workspace aktif sudah berubah. Muat ulang halaman untuk melanjutkan.');
+            }
+        });
+
+        \Filament\Navigation\NavigationItem::configureUsing(function ($item) {
+            $item->hidden(fn () => filament()->getCurrentPanel()?->getId() === 'admin' && auth()->user()?->departmentBlocks(
+                \App\Models\Workspace::menuForPath((string) parse_url($item->getUrl() ?? '', PHP_URL_PATH))
+            ));
+        });
         Livewire::component('tax-report.ppn.bulk-invoice-ai-import', \App\Livewire\TaxReport\Ppn\BulkInvoiceAIImport::class);
 
         // FilamentAsset::register([

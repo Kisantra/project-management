@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Projects\Components;
 
+use App\Support\Access\WorkspaceNotification;
 use Livewire\Component;
 use App\Models\Comment;
 use App\Models\Task;
@@ -159,7 +160,7 @@ class ProjectDetailComments extends Component implements HasForms
 
         $notificationType = $comment->parent_id ? 'Reply' : 'New Comment';
 
-        Notification::make()
+        WorkspaceNotification::forProject($this->task->projectStep->project_id)
             ->title($notificationType . ' on Task: ' . $this->task->title)
             ->body($truncatedContent)
             ->icon('heroicon-o-chat-bubble-left-right')
@@ -169,7 +170,7 @@ class ProjectDetailComments extends Component implements HasForms
                     ->label('View ' . $notificationType)
                     ->url(route('filament.admin.pages.dashboard', ['task' => $this->task->id]))
             ])
-            ->sendToDatabase(auth()->user());
+            ->deliver(auth()->user());
     }
 
     public function render()

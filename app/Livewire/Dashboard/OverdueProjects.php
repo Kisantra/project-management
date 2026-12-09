@@ -21,7 +21,7 @@ public $overdueProjects = [];
         $user = auth()->user();
         $today = Carbon::today();
         
-        $query = Project::with(['client', 'pic'])
+        $query = Project::readableByStaff(auth()->user())->with(['client', 'pic'])
             ->where('due_date', '<', $today)
             // Only projects still in not_started / active buckets (i.e. not done or closed)
             ->whereHas('statusRecord', function ($q) {

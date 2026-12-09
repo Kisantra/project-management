@@ -119,7 +119,7 @@ class Index extends Page implements HasForms
     {
         $this->selectedCommunicationId = $communicationId;
         
-        $communication = ClientCommunication::find($communicationId);
+        $communication = ClientCommunication::inProjectWorkspace(auth()->user())->find($communicationId);
         
         $this->completeForm->fill([
             'outcome' => $communication->outcome ?? '',
@@ -140,7 +140,7 @@ class Index extends Page implements HasForms
     {
         $data = $this->completeForm->getState();
         
-        $communication = ClientCommunication::findOrFail($this->selectedCommunicationId);
+        $communication = ClientCommunication::inProjectWorkspace(auth()->user())->findOrFail($this->selectedCommunicationId);
         
         $communication->update([
             'status' => 'completed',
@@ -163,7 +163,7 @@ class Index extends Page implements HasForms
     public function confirmDelete($communicationId)
     {
         try {
-            $communication = ClientCommunication::findOrFail($communicationId);
+            $communication = ClientCommunication::inProjectWorkspace(auth()->user())->findOrFail($communicationId);
             
             // Delete attachments if any
             if ($communication->attachments && is_array($communication->attachments)) {
@@ -199,7 +199,7 @@ class Index extends Page implements HasForms
     
     public function openViewModal($communicationId)
     {
-        $this->viewCommunication = ClientCommunication::with(['client', 'user', 'project'])
+        $this->viewCommunication = ClientCommunication::inProjectWorkspace(auth()->user())->with(['client', 'user', 'project'])
             ->findOrFail($communicationId);
         
         $this->dispatch('open-modal', id: 'view-communication-modal');
@@ -236,7 +236,7 @@ class Index extends Page implements HasForms
     
     public function getAllCommunications()
     {
-        $query = ClientCommunication::query()
+        $query = ClientCommunication::inProjectWorkspace(auth()->user())
             ->select([
                 'id',
                 'client_id',
@@ -268,7 +268,7 @@ class Index extends Page implements HasForms
     
     public function getScheduledCommunications()
     {
-        $query = ClientCommunication::query()
+        $query = ClientCommunication::inProjectWorkspace(auth()->user())
             ->select([
                 'id',
                 'client_id',
@@ -301,7 +301,7 @@ class Index extends Page implements HasForms
     
     public function getCompletedCommunications()
     {
-        $query = ClientCommunication::query()
+        $query = ClientCommunication::inProjectWorkspace(auth()->user())
             ->select([
                 'id',
                 'client_id',
@@ -334,7 +334,7 @@ class Index extends Page implements HasForms
     
     public function getCancelledCommunications()
     {
-        $query = ClientCommunication::query()
+        $query = ClientCommunication::inProjectWorkspace(auth()->user())
             ->select([
                 'id',
                 'client_id',
@@ -367,7 +367,7 @@ class Index extends Page implements HasForms
     
     public function getRescheduledCommunications()
     {
-        $query = ClientCommunication::query()
+        $query = ClientCommunication::inProjectWorkspace(auth()->user())
             ->select([
                 'id',
                 'client_id',

@@ -2,10 +2,11 @@
 
 namespace App\Livewire\Projects\Components;
 
+use App\Support\Access\WorkspaceNotification;
 use App\Models\Project;
 use App\Models\Task;
 use App\Models\User;
-use App\Support\Access\PathPermission;
+use App\Filament\Resources\ProjectResource;
 use Filament\Actions\Action;
 use Filament\Actions\Concerns\InteractsWithActions;
 use Filament\Actions\Contracts\HasActions;
@@ -31,7 +32,7 @@ class ProjectMember extends Component implements HasActions, HasForms
     {
         $user = auth()->user();
 
-        return PathPermission::allows($user, 'projects/'.$this->project->id) && ! $user->hasRole(['staff', 'client']);
+        return ProjectResource::canEdit($this->project) && ! $user->hasRole(['staff', 'client']);
     }
 
     private function assignableUsers(): Builder
@@ -116,12 +117,12 @@ class ProjectMember extends Component implements HasActions, HasForms
 
     private function notifyMembers(Collection $users, bool $added): void
     {
-        Notification::make()
+        WorkspaceNotification::forProject($this->project->id)
             ->title($added ? 'Penugasan Proyek' : 'Penghapusan dari Proyek')
             ->status($added ? 'success' : 'warning')
             ->body(e(auth()->user()->name).($added ? ' menambahkan Anda ke proyek ' : ' mengeluarkan Anda dari proyek ')
                 .e($this->project->name).' ('.e($this->project->client?->name).').')
-            ->sendToDatabase($users)->broadcast($users);
+            ->deliver($users, broadcast: true);
     }
 
     public function render(): View

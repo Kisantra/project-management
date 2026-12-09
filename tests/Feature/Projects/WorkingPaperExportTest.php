@@ -27,7 +27,7 @@ class WorkingPaperExportTest extends TestCase
     {
         $client = Client::withoutEvents(fn () => Client::create(['name' => 'Klien uji ekspor', 'status' => 'Active']));
 
-        return Project::withoutEvents(fn () => Project::create(['client_id' => $client->id, 'name' => 'Uji ekspor', 'status' => 'analysis', 'type' => 'single', 'due_date' => today()->addMonth()]));
+        return Project::withoutEvents(fn () => Project::create(['department_id' => $this->workspaceFixture()->department_id, 'client_id' => $client->id, 'name' => 'Uji ekspor', 'status' => 'analysis', 'type' => 'single', 'due_date' => today()->addMonth()]));
     }
 
     protected function setUp(): void
@@ -41,6 +41,7 @@ class WorkingPaperExportTest extends TestCase
     {
         $user = User::factory()->create();
         $user->assignRole(Role::findOrCreate('super-admin', 'web'));
+        $this->enterFixtureWorkspace($user);
         $this->actingAs($user);
     }
 

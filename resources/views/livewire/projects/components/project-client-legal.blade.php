@@ -70,10 +70,10 @@
                                         <span class="pd-legal-muted">Tanpa tenggat</span>
                                     @endif
                                 </td>
-                                <td class="pd-legal-action"><button type="button" class="pd-cta pd-cta-neutral"
+                                <td class="pd-legal-action">@if ($canEdit)<button type="button" class="pd-cta pd-cta-neutral"
                                     aria-label="Unggah berkas untuk {{ $item['name'] }}" wire:click="mountAction('upload', { target: '{{ $target }}' })">
                                     <x-heroicon-o-arrow-up-tray class="pd-cta-ic" aria-hidden="true" />Unggah
-                                </button></td>
+                                </button>@endif</td>
                             </tr>
                         @endforeach
                     </tbody>
@@ -145,10 +145,12 @@
                                 </button>
                             @endif
                             <x-filament::icon-button icon="heroicon-o-arrow-down-tray" color="gray" :label="'Unduh '.$file->file_name" wire:click="downloadDocument({{ $file->id }})" />
+                            @if ($canEdit)
                             <x-filament::dropdown placement="bottom-end">
                                 <x-slot name="trigger"><x-filament::icon-button icon="heroicon-m-ellipsis-horizontal" color="gray" :label="'Opsi '.$file->file_name" /></x-slot>
                                 <x-filament::dropdown.list x-on:click="close"><x-filament::dropdown.list.item color="danger" icon="heroicon-o-trash" wire:click="mountAction('delete', { document: {{ $file->id }} })">Hapus berkas</x-filament::dropdown.list.item></x-filament::dropdown.list>
                             </x-filament::dropdown>
+                            @endif
                         </div>
                     </li>
                 @empty

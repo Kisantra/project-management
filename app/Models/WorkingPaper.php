@@ -15,7 +15,6 @@ use App\Services\Projects\ResponsePaper;
 use App\Services\Projects\RiskPaper;
 use App\Services\Projects\ExecutiveSummaryPaper;
 use App\Services\Projects\ReconciliationPaper;
-use App\Support\Access\PathPermission;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -165,7 +164,7 @@ class WorkingPaper extends Model
 
     public static function canView(Project $project, ?User $user): bool
     {
-        return $user && ! $user->hasRole('client') && PathPermission::allows($user, 'projects/'.$project->id);
+        return $project->isReadableBy($user);
     }
 
     public function visibleRevision(?int $id): ?WorkingPaperRevision

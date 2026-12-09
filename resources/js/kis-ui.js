@@ -462,7 +462,72 @@
         }
     }
 
+    // Each chart keeps its full distribution and uses the other chart's selection as its base.
+    const projectPortfolio = ({ sops, labels, total }) => {
+        const totals = Object.fromEntries(Object.keys(labels).map(key => [
+            key, sops.reduce((sum, row) => sum + (row.counts[key] ?? 0), 0),
+        ]))
+        return {
+            status: null,
+            sop: null,
+            inspected: null,
+            expanded: false,
+            unit: 'count',
+            get selectedSop() {
+                return sops.find(row => row.id === this.sop)
+            },
+            get statusBase() {
+                return this.selectedSop?.total ?? total
+            },
+            get segments() {
+                const counts = this.selectedSop?.counts ?? totals
+                let offset = 0
+                return Object.entries(labels).map(([key, label]) => {
+                    const count = counts[key] ?? 0
+                    const share = this.statusBase ? count / this.statusBase * 100 : 0
+                    const segment = { key, label, count, share, offset }
+                    offset += share
+                    return segment
+                })
+            },
+            get center() {
+                return this.segments.find(item => item.key === (this.inspected ?? this.status ?? 'done'))
+            },
+            get distribution() {
+                return sops.map(row => ({ ...row, count: this.status ? (row.counts[this.status] ?? 0) : row.total }))
+                    .filter(row => row.count > 0)
+                    .sort((a, b) => b.count - a.count)
+            },
+            get sopBase() {
+                return this.status ? totals[this.status] : total
+            },
+            get visibleRows() {
+                return this.expanded ? this.distribution : this.distribution.slice(0, 4)
+            },
+            selectStatus(key) {
+                this.status = this.status === key ? null : key
+                if (this.sop !== null && !this.distribution.slice(0, 4).some(row => row.id === this.sop)) this.expanded = true
+            },
+            selectSop(id) {
+                this.sop = this.sop === id ? null : id
+                this.inspected = null
+            },
+            number(value) {
+                return value.toLocaleString('id-ID', { maximumFractionDigits: 1 })
+            },
+            percent(value) {
+                if (value > 0 && value < 0.1) return '<0,1%'
+                if (value < 100 && value > 99.9) return '>99,9%'
+                return this.number(value) + '%'
+            },
+            get statusLabel() {
+                return labels[this.status] ?? 'Semua status'
+            },
+        }
+    }
+
     const register = () => {
+        window.Alpine.data('kisProjectPortfolio', projectPortfolio)
         window.Alpine.data('kisFilterRail', filterRail)
         window.Alpine.data('kisMonthPicker', monthPicker)
         window.Alpine.data('kisUrlTab', urlTab)

@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Projects\Modals;
 
+use App\Livewire\Projects\Concerns\AuthorizesProjectDocument;
 use Livewire\Component;
 use App\Models\RequiredDocument;
 use Filament\Forms\Components\Textarea;
@@ -12,6 +13,8 @@ use Filament\Notifications\Notification;
 
 class ApproveWithoutDocumentModal extends Component implements HasForms
 {
+    use AuthorizesProjectDocument;
+
     use InteractsWithForms;
 
     public RequiredDocument $document;
@@ -20,6 +23,7 @@ class ApproveWithoutDocumentModal extends Component implements HasForms
     public function mount(RequiredDocument $document): void
     {
         $this->document = $document;
+        $this->authorizeDocumentView();
         $this->form->fill();
     }
 
@@ -40,6 +44,8 @@ class ApproveWithoutDocumentModal extends Component implements HasForms
 
     public function submit(): void
     {
+        abort_unless($this->canReviewDocument(), 403);
+
         $data = $this->form->getState();
         
         try {

@@ -14,6 +14,7 @@ use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Actions\ActionGroup;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Model;
 
 class DepartmentResource extends Resource
 {
@@ -43,6 +44,11 @@ class DepartmentResource extends Resource
         return auth()->user()?->hasRole(['super-admin', 'direktur']) ?? false;
     }
 
+    public static function canDelete(Model $record): bool
+    {
+        return $record->workspace_key === null && ! $record->workspace()->exists() && parent::canDelete($record);
+    }
+
     public static function form(Form $form): Form
     {
         return $form->schema([
@@ -50,6 +56,7 @@ class DepartmentResource extends Resource
                 ->schema([
                     Forms\Components\TextInput::make('name')
                         ->label('Nama Departemen')
+                        ->disabled(fn (?Department $record) => $record?->workspace_key !== null)
                         ->required()
                         ->maxLength(255)
                         ->unique(ignoreRecord: true)
@@ -99,7 +106,7 @@ class DepartmentResource extends Resource
                     ->weight('semibold')
                     ->icon('heroicon-o-building-office-2')
                     ->iconColor('primary')
-                    ->description(fn ($record) => 'ID: #' . $record->id)
+                    ->description(fn (Department $record) => 'ID: #'.$record->id)
                     ->wrap(),
 
                 Tables\Columns\TextColumn::make('users_count')
@@ -151,14 +158,12 @@ class DepartmentResource extends Resource
                             ? "Departemen \"{$record->name}\" memiliki {$record->users()->count()} anggota. Semua anggota akan kehilangan asosiasi departemennya."
                             : "Apakah Anda yakin ingin menghapus departemen \"{$record->name}\"?"
                         )
-                        ->modalSubmitActionLabel('Ya, Hapus')
-                        ->before(function ($record) {
-                            $record->users()->update(['department_id' => null]);
-                        }),
+                        ->modalSubmitActionLabel('Ya, Hapus'),
                 ])
                 ->tooltip('Aksi')
                 ->icon('heroicon-m-ellipsis-vertical'),
             ])
+            ->checkIfRecordIsSelectableUsing(fn (Department $record) => static::canDelete($record))
             ->bulkActions([
                 Tables\Actions\BulkActionGroup::make([
                     Tables\Actions\DeleteBulkAction::make()

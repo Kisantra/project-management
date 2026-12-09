@@ -60,6 +60,17 @@ class User extends Authenticatable implements FilamentUser, HasAvatar
         'password' => 'hashed',
     ];
 
+    public function notifications()
+    {
+        $notifications = $this->morphMany(\Illuminate\Notifications\DatabaseNotification::class, 'notifiable')->latest();
+
+        return $notifications->where(fn ($q) => $q->whereNull('data->workspace_project_id')
+            ->orWhereIn('data->workspace_project_id', Project::readableByStaff($this)->select('id')))
+            ->where(fn ($q) => $q->whereNull('data->workspace_event_id')
+                ->when($this->canOpenCalendar(), fn ($q) => $q
+                    ->orWhereIn('data->workspace_event_id', CalendarEvent::visibleTo($this)->select('id'))));
+    }
+
     public function department(): BelongsTo
     {
         return $this->belongsTo(Department::class);
@@ -222,6 +233,92 @@ class User extends Authenticatable implements FilamentUser, HasAvatar
         if ($value) {
             $this->attributes['avatar_url'] = 'storage/' . $value;
         }
+    }
+
+    public function canOpenCalendar(): bool
+    {
+        return $this->status === 'active' && ! $this->hasRole('client')
+            && $this->can('kalender.*') && \App\Support\Access\PathPermission::allows($this, 'kalender');
+    }
+
+    public function scopeInternalStaff(\Illuminate\Database\Eloquent\Builder $query): \Illuminate\Database\Eloquent\Builder
+    {
+        return $query->where('status', 'active')->whereDoesntHave('roles', fn ($role) => $role->where('name', 'client'));
+    }
+
+    public function workspaces(): BelongsToMany
+    {
+        return $this->belongsToMany(Workspace::class, 'workspace_user');
+    }
+
+    public function canManageWorkspaces(): bool
+    {
+        return $this->hasProjectWorkspace() && $this->hasAnyRole(['admin', 'super-admin']);
+    }
+
+    public function activeWorkspace(): ?Workspace
+    {
+        if (! $this->hasProjectWorkspace()) {
+            return null;
+        }
+
+        if ($this->relationLoaded('recipientWorkspace')) {
+            return $this->getRelation('recipientWorkspace');
+        }
+
+        // Navigation, lists and policies share this lookup only within one request.
+        $key = 'workspace.active.'.$this->id.'.'.$this->active_workspace_id;
+        $attributes = request()->attributes;
+        if (! request()->route() || ! $attributes->has($key)) {
+            $workspace = Workspace::availableTo($this)
+                ->orderByRaw('CASE WHEN id = ? THEN 0 WHEN department_id = ? THEN 1 ELSE 2 END',
+                    [$this->active_workspace_id, $this->department_id])
+                ->orderBy('id')->first();
+            if (! request()->route()) {
+                return $workspace;
+            }
+            $attributes->set($key, $workspace);
+        }
+
+        return $attributes->get($key);
+    }
+
+    /** Evaluate delivery and invitations in the project workspace without switching the recipient. */
+    public function asProjectRecipient(Project $project): ?self
+    {
+        $workspace = Workspace::availableTo($this)->where('department_id', $project->department_id)->first();
+
+        return $workspace ? (clone $this)->setRelation('recipientWorkspace', $workspace) : null;
+    }
+
+    public function departmentBlocks(string $module): bool
+    {
+        if (! isset(Workspace::MENUS[$module])) {
+            return false;
+        }
+
+        $workspace = $this->activeWorkspace();
+
+        if (! $workspace) {
+            return ! ($module === 'departments' && $this->canManageWorkspaces());
+        }
+
+        return in_array($module, $workspace->hidden_menus ?? [], true);
+    }
+
+    public function hasProjectWorkspace(): bool
+    {
+        return $this->status === 'active' && ! $this->hasRole('client');
+    }
+
+    public function sidebarWorkspaceLabel(): ?string
+    {
+        return $this->hasProjectWorkspace() ? ($this->activeWorkspace()?->name ?? 'Belum ditetapkan') : null;
+    }
+
+    public function canOwnNewProject(): bool
+    {
+        return $this->activeWorkspace() !== null && ! $this->departmentBlocks('projects');
     }
 
     public function isSuperAdmin(): bool

@@ -2,7 +2,9 @@
 <section class="kis-card desk-agenda" x-data="{ day: null, days: @js($calendarDays) }">
     <header class="kis-card__head">
         <div><h2 class="kis-card__title">Agenda terdekat</h2><p class="kis-card__sub">14 hari ke depan</p></div>
+        @if (\App\Filament\Pages\Calendar\Index::canAccess())
         <a class="desk-icon-link" href="{{ route('filament.admin.pages.kalender') }}" aria-label="Buka kalender" title="Buka kalender"><x-heroicon-o-calendar-days /></a>
+        @endif
     </header>
     <div class="desk-calendar" role="group" aria-label="Pilih tanggal agenda">
         @foreach ($data['days'] as $index => $date)
@@ -38,6 +40,8 @@
     </div>
     <footer class="kis-card__foot">
         <span x-text="day === null ? @js($data['more'] ? count($data['list']).' dari '.$data['total'].' agenda' : $data['total'].' agenda') : (days[day].entries.length < days[day].count ? days[day].entries.length + ' dari ' : '') + days[day].count + ' agenda'">{{ $data['more'] ? count($data['list']).' dari ' : '' }}{{ $data['total'] }} agenda</span>
+        @if (\App\Filament\Pages\Calendar\Index::canAccess())
         <a href="{{ route('filament.admin.pages.kalender') }}" class="kis-card__link">Lihat kalender <x-heroicon-m-arrow-right /></a>
+        @endif
     </footer>
 </section>

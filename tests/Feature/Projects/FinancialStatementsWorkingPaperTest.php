@@ -33,9 +33,11 @@ class FinancialStatementsWorkingPaperTest extends TestCase
         config(['broadcasting.default' => 'null']);
         $this->user = User::factory()->create(['status' => 'active']);
         $this->user->assignRole(Role::findOrCreate('super-admin', 'web'));
+        $this->enterFixtureWorkspace($this->user);
         $this->actingAs($this->user);
         $client = Client::withoutEvents(fn () => Client::create(['name' => 'Klien L', 'status' => 'Active']));
         $this->project = Project::withoutEvents(fn () => Project::create([
+            'department_id' => $this->workspaceFixture()->department_id,
             'client_id' => $client->id, 'name' => 'Proyek L', 'type' => 'single', 'status' => 'analysis', 'due_date' => now()->addMonth(),
         ]));
         $this->sheet = Livewire::test(ProjectWorkingPaper::class, ['project' => $this->project, 'sheet' => 'L'])

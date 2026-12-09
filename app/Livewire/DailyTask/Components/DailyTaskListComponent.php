@@ -241,7 +241,7 @@ class DailyTaskListComponent extends Component
     {
         $filters = $this->currentFilters;
 
-        $query = DailyTask::query()
+        $query = DailyTask::inProjectWorkspace(auth()->user())
             ->with([
                 'project:id,name,client_id',
                 'project.client:id,name',
@@ -393,7 +393,7 @@ class DailyTaskListComponent extends Component
      */
     public function updateTaskStatus(int $taskId, string $status): void
     {
-        $task = DailyTask::find($taskId);
+        $task = DailyTask::inProjectWorkspace(auth()->user())->find($taskId);
 
         if (!$task) {
             Notification::make()
@@ -422,7 +422,7 @@ class DailyTaskListComponent extends Component
      */
     public function toggleTaskComplete(int $taskId): void
     {
-        $task = DailyTask::find($taskId);
+        $task = DailyTask::inProjectWorkspace(auth()->user())->find($taskId);
 
         if (!$task) {
             Notification::make()->title('Error')->body('Task tidak ditemukan')->danger()->send();
@@ -505,7 +505,7 @@ class DailyTaskListComponent extends Component
         } elseif ($groupType === 'priority') {
             $defaults['priority'] = strtolower($groupValue);
         } elseif ($groupType === 'project' && $groupValue !== 'No Project') {
-            $projectId = Project::where('name', $groupValue)->first()?->id;
+            $projectId = Project::readableByStaff(auth()->user())->where('name', $groupValue)->first()?->id;
             if ($projectId) {
                 $defaults['project_id'] = $projectId;
             }
@@ -561,6 +561,8 @@ class DailyTaskListComponent extends Component
         }
 
         $data = $this->newTaskData[$groupKey];
+
+        Project::authorizeSelection(auth()->user(), $data['project_id'] ?? null);
 
         $task = DailyTask::create([
             'title' => $data['title'],
@@ -629,7 +631,7 @@ class DailyTaskListComponent extends Component
     public function handleTaskMoved(int $taskId, string $newStatus, int $newPosition): void
     {
         try {
-            $task = DailyTask::find($taskId);
+            $task = DailyTask::inProjectWorkspace(auth()->user())->find($taskId);
 
             if (!$task) {
                 throw new \Exception('Task not found');
@@ -724,6 +726,8 @@ class DailyTaskListComponent extends Component
 
         $data = $this->newTaskData[$status];
 
+        Project::authorizeSelection(auth()->user(), $data['project_id'] ?? null);
+
         $task = DailyTask::create([
             'title' => $data['title'],
             'status' => $data['status'],
@@ -772,7 +776,7 @@ class DailyTaskListComponent extends Component
      */
     public function getProjectOptions(): array
     {
-        return Project::pluck('name', 'id')->toArray();
+        return Project::readableByStaff(auth()->user())->pluck('name', 'id')->toArray();
     }
 
     /**

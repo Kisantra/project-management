@@ -36,7 +36,7 @@ class ProjectCommandCenter extends Component
     #[Computed]
     public function availableYears()
     {
-        return Project::selectRaw('YEAR(created_at) as year')
+        return Project::readableByStaff(auth()->user())->selectRaw('YEAR(created_at) as year')
             ->distinct()
             ->orderByDesc('year')
             ->pluck('year')
@@ -51,7 +51,7 @@ class ProjectCommandCenter extends Component
         $user = auth()->user();
         // Qualify with table name — pipeline() joins project_statuses,
         // which also has a created_at column.
-        $query = Project::query()->whereYear('projects.created_at', $this->year);
+        $query = Project::readableByStaff(auth()->user())->whereYear('projects.created_at', $this->year);
 
         if (!$user->hasRole('super-admin') && !$user->hasRole('director')) {
             $clientIds = $user->userClients()->pluck('client_id')->toArray();
@@ -214,7 +214,7 @@ class ProjectCommandCenter extends Component
             $total = $todayTasksQ->count();
             $completed = (clone $todayTasksQ)->where('status', 'completed')->count();
 
-            $activeProjects = Project::whereYear('created_at', $this->year)
+            $activeProjects = Project::readableByStaff(auth()->user())->whereYear('created_at', $this->year)
                 ->where(function ($q) use ($user) {
                     $q->where('pic_id', $user->id)
                         ->orWhereHas('userProject', fn ($s) => $s->where('user_id', $user->id));

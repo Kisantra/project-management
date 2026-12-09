@@ -18,7 +18,9 @@ class AuthorizePanelPathTest extends AccessTestCase
     public function test_role_permission_pattern_grants_matching_paths_only(): void
     {
         $this->makeRoleWith('uji-akses-klien', ['uji.clients.*' => 'clients*']);
-        $this->actingAs($this->makeUser('uji-akses-klien'));
+        $staff = $this->makeUser('uji-akses-klien');
+        $this->enterFixtureWorkspace($staff);
+        $this->actingAs($staff);
 
         $this->assertSame('ok', $this->through('clients/12/edit')->getContent());
 

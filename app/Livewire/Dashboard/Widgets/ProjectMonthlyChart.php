@@ -27,7 +27,7 @@ class ProjectMonthlyChart extends ChartWidget
     private function baseProjectQuery()
     {
         $user = auth()->user();
-        $query = Project::query();
+        $query = Project::readableByStaff(auth()->user());
 
         if (!$user->hasRole('super-admin') && !$user->hasRole('director')) {
             $clientIds = $user->userClients()->pluck('client_id')->toArray();

@@ -9,10 +9,10 @@ use Illuminate\Http\Request;
 
 class ProjectController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
         try {
-            $projects = Project::with(['client', 'userProject'])->get();
+            $projects = Project::readableByStaff($request->user())->with('client')->get();
 
             return response()->json([
                 'success' => true,
@@ -28,10 +28,12 @@ class ProjectController extends Controller
         }
     }
 
-    public function show(Project $project)
+    public function show(Request $request, Project $project)
     {
+        abort_unless($project->isReadableBy($request->user()), 404);
+
         try {
-            $project->load(['client', 'userProject']);
+            $project->load('client');
             
             return response()->json([
                 'success' => true,

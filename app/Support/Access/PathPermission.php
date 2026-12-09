@@ -86,7 +86,19 @@ final class PathPermission
             return false;
         }
 
-        if (self::isPublic($path) || self::isSuperAdmin($user)) {
+        if (self::isPublic($path)) {
+            return true;
+        }
+
+        if ($user instanceof \App\Models\User) {
+            if (explode('/', trim($path, '/'))[0] === 'workspaces') {
+                return $user->canManageWorkspaces();
+            }
+            if ($user->departmentBlocks(\App\Models\Workspace::menuForPath($path))) {
+                return false;
+            }
+        }
+        if (self::isSuperAdmin($user)) {
             return true;
         }
 

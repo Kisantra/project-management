@@ -12,7 +12,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * One entry on the team calendar: an appointment with a client, a reminder to
- * request data, or any other dated event. Shared by the whole internal team;
+ * request data, or any other dated event in the department workspace;
  * participants are the people who get reminded.
  */
 class CalendarEvent extends Model
@@ -73,6 +73,15 @@ class CalendarEvent extends Model
     /* Relations                                                           */
     /* ------------------------------------------------------------------ */
 
+    protected static function booted(): void
+    {
+        static::saving(function (self $event) {
+            if ($event->isDirty('project_id') || ! $event->exists) {
+                $event->project_linked = $event->project_id !== null;
+            }
+        });
+    }
+
     public function client(): BelongsTo
     {
         return $this->belongsTo(Client::class);
@@ -101,6 +110,21 @@ class CalendarEvent extends Model
     /* ------------------------------------------------------------------ */
     /* Scopes                                                              */
     /* ------------------------------------------------------------------ */
+
+    public function scopeVisibleTo(Builder $query, ?User $user): Builder
+    {
+        if (! $user?->canOpenCalendar()) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        return $query->where(fn ($events) => $events
+            ->whereIn('project_id', Project::readableByStaff($user)->select('id'))
+            ->orWhere(fn ($general) => $general->whereNull('project_id')->where('project_linked', false)
+                ->where(fn ($audience) => $audience->where('created_by', $user->id)
+                    ->orWhereHas('participants', fn ($q) => $q->whereKey($user->id))
+                    ->when($user->activeWorkspace(), fn ($q, $workspace) => $q
+                        ->orWhereIn('created_by', $workspace->members()->select('users.id'))))));
+    }
 
     /** Events overlapping the [from, to] window (inclusive of both ends). */
     public function scopeBetween(Builder $query, Carbon $from, Carbon $to): Builder

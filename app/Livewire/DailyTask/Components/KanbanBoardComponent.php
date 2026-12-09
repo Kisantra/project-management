@@ -181,7 +181,7 @@ class KanbanBoardComponent extends Component implements HasForms
      */
     protected function getTasksQuery()
     {
-        $query = DailyTask::query()
+        $query = DailyTask::inProjectWorkspace(auth()->user())
             ->with([
                 'project:id,name,client_id',
                 'project.client:id,name',
@@ -357,7 +357,7 @@ class KanbanBoardComponent extends Component implements HasForms
     public function handleTaskMoved(int $taskId, string $newStatus, int $newPosition): void
     {
         try {
-            $task = DailyTask::find($taskId);
+            $task = DailyTask::inProjectWorkspace(auth()->user())->find($taskId);
 
             if (!$task) {
                 throw new \Exception('Task not found');
@@ -459,6 +459,8 @@ class KanbanBoardComponent extends Component implements HasForms
 
         $data = $this->newTaskData[$status];
 
+        Project::authorizeSelection(auth()->user(), $data['project_id'] ?? null);
+
         $task = DailyTask::create([
             'title' => $validated['title'],
             'description' => $validated['description'] ?? null,
@@ -557,7 +559,7 @@ class KanbanBoardComponent extends Component implements HasForms
      */
     public function assignUser(int $taskId, int $userId): void
     {
-        $task = DailyTask::find($taskId);
+        $task = DailyTask::inProjectWorkspace(auth()->user())->find($taskId);
         if (!$task)
             return;
 
@@ -582,7 +584,7 @@ class KanbanBoardComponent extends Component implements HasForms
      */
     public function unassignUser(int $taskId, int $userId): void
     {
-        $task = DailyTask::find($taskId);
+        $task = DailyTask::inProjectWorkspace(auth()->user())->find($taskId);
         if (!$task)
             return;
 

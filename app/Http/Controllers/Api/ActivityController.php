@@ -4,15 +4,16 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Http\Resources\ActivityResource;
+use App\Support\Access\WorkspaceAuditActivity;
 use Spatie\Activitylog\Models\Activity;
 use Illuminate\Http\Request;
 
 class ActivityController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
         try {
-            $activities = Activity::with('causer')->latest()->get();
+            $activities = WorkspaceAuditActivity::query($request->user())->latest()->get();
 
             return response()->json([
                 'success' => true,
@@ -28,11 +29,11 @@ class ActivityController extends Controller
         }
     }
 
-    public function show(Activity $activity)
+    public function show(Request $request, Activity $activity)
     {
+        abort_unless(WorkspaceAuditActivity::query($request->user())->whereKey($activity->id)->exists(), 404);
+
         try {
-            $activity->load('causer');
-            
             return response()->json([
                 'success' => true,
                 'message' => 'Activity details retrieved successfully',

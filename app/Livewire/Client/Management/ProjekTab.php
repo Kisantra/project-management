@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Client\Management;
 
+use App\Filament\Resources\ProjectResource;
 use App\Models\Client;
 use App\Models\Project;
 use App\Models\User;
@@ -128,7 +129,7 @@ class ProjekTab extends Component implements HasForms
 
     public function loadProjects()
     {
-        $this->projects = $this->client->projects()
+        $this->projects = $this->client->projects()->readableByStaff(auth()->user())
             ->with(['pic', 'sop', 'teamMembers', 'statusRecord'])
             ->withCount([
                 'steps',
@@ -160,6 +161,7 @@ class ProjekTab extends Component implements HasForms
 
     public function openCreateModal()
     {
+        abort_unless(ProjectResource::canCreate(), 403);
         $this->resetModalFields();
         $this->editingId = null;
         $this->dispatch('open-modal', id: 'project-modal');
@@ -167,25 +169,33 @@ class ProjekTab extends Component implements HasForms
 
     public function openEditModal($projectId)
     {
-        $project = Project::find($projectId);
+        $project = $this->editableProject($projectId);
         
-        if ($project) {
-            $this->editingId = $projectId;
-            $this->name = $project->name;
-            $this->description = $project->description;
-            $this->priority = $project->priority;
-            $this->type = $project->type;
-            $this->due_date = $project->due_date->format('Y-m-d');
-            $this->status = $project->status;
-            $this->sop_id = $project->sop_id;
-            $this->pic_id = $project->pic_id;
-            
-            $this->dispatch('open-modal', id: 'project-modal');
-        }
+        $this->editingId = $projectId;
+        $this->name = $project->name;
+        $this->description = $project->description;
+        $this->priority = $project->priority;
+        $this->type = $project->type;
+        $this->due_date = $project->due_date->format('Y-m-d');
+        $this->status = $project->status;
+        $this->sop_id = $project->sop_id;
+        $this->pic_id = $project->pic_id;
+
+        $this->dispatch('open-modal', id: 'project-modal');
+    }
+
+    private function editableProject(int $id): Project
+    {
+        $project = $this->client->projects()->inStaffWorkspace(auth()->user())->findOrFail($id);
+        abort_unless(ProjectResource::canEdit($project), 403);
+
+        return $project;
     }
 
     public function saveProject()
     {
+        $project = $this->editingId ? $this->editableProject($this->editingId) : null;
+        abort_unless($project || ProjectResource::canCreate(), 403);
         $data = $this->form->getState();
         
         try {
@@ -200,11 +210,11 @@ class ProjekTab extends Component implements HasForms
                 'pic_id' => $data['pic_id'] ?? null,
             ];
 
-            if ($this->editingId) {
-                Project::find($this->editingId)->update($projectData);
+            if ($project) {
+                $project->update($projectData);
                 $message = 'Proyek berhasil diperbarui!';
             } else {
-                Project::create($projectData);
+                Project::create($projectData + ['department_id' => auth()->user()->activeWorkspace()->department_id]);
                 $message = 'Proyek berhasil ditambahkan!';
             }
 
@@ -230,30 +240,30 @@ class ProjekTab extends Component implements HasForms
 
     public function deleteConfirm($projectId)
     {
+        abort_unless(ProjectResource::canDelete($this->editableProject($projectId)), 403);
         $this->projectToDelete = $projectId;
         $this->dispatch('open-modal', id: 'delete-project-modal');
     }
 
     public function deleteProject()
     {
+        if (! $this->projectToDelete) {
+            return;
+        }
+
+        $project = $this->editableProject($this->projectToDelete);
+        abort_unless(ProjectResource::canDelete($project), 403);
         try {
-            if (!$this->projectToDelete) {
-                return;
-            }
-            
-            $project = Project::find($this->projectToDelete);
-            if ($project) {
-                $project->delete();
-                $this->loadProjects();
-                
-                Notification::make()
-                    ->title('Berhasil!')
-                    ->body('Proyek berhasil dihapus!')
-                    ->success()
-                    ->duration(3000)
-                    ->send();
-            }
-            
+            $project->delete();
+            $this->loadProjects();
+
+            Notification::make()
+                ->title('Berhasil!')
+                ->body('Proyek berhasil dihapus!')
+                ->success()
+                ->duration(3000)
+                ->send();
+
             $this->closeDeleteModal();
         } catch (\Exception $e) {
             Notification::make()

@@ -9,7 +9,6 @@ use App\Models\Project;
 use App\Models\User;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
-use Illuminate\Support\Facades\Gate;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Permission;
 use Tests\TestCase;
@@ -23,8 +22,10 @@ class CalendarAgendaTest extends TestCase
         parent::setUp();
         config(['broadcasting.default' => 'null']);
         Filament::setCurrentPanel(Filament::getPanel('admin'));
-        Gate::define('kalender.*', fn () => true);
-        $this->actingAs(User::factory()->create());
+        $user = User::factory()->create();
+        $this->enterFixtureWorkspace($user);
+        $user->givePermissionTo(Permission::forceCreate(['name' => 'kalender.*', 'guard_name' => 'web', 'http_path' => 'kalender*']));
+        $this->actingAs($user);
     }
 
     public function test_selected_day_follows_navigation_and_prefills_new_agendas(): void
@@ -109,7 +110,10 @@ class CalendarAgendaTest extends TestCase
     public function test_project_deadlines_follow_record_access_project_status_and_calendar_filters(): void
     {
         $client = Client::forceCreate(['name' => 'PT Agenda Kalender', 'status' => 'Active']);
-        $attributes = ['client_id' => $client->id, 'due_date' => '2031-05-07', 'type' => 'single'];
+        $department = \App\Models\Department::create(['name' => 'Kalender uji']);
+        auth()->user()->update(['department_id' => $department->id]);
+        $this->enterFixtureWorkspace(auth()->user(), $department);
+        $attributes = ['client_id' => $client->id, 'department_id' => $department->id, 'due_date' => '2031-05-07', 'type' => 'single'];
         $project = Project::forceCreate($attributes + ['name' => 'Persiapan dokumen', 'status' => 'in_progress']);
         $closed = Project::forceCreate($attributes + ['name' => 'Proyek selesai', 'status' => 'completed']);
         Project::forceCreate($attributes + ['name' => 'Proyek tanpa akses', 'status' => 'in_progress']);

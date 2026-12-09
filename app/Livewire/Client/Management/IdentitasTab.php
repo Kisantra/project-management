@@ -2,10 +2,8 @@
 
 namespace App\Livewire\Client\Management;
 
-use App\Filament\Resources\ClientResource;
 use App\Models\Client;
 use App\Models\ClientContact;
-use Illuminate\Support\Facades\Storage;
 use Livewire\Component;
 
 class IdentitasTab extends Component
@@ -18,19 +16,6 @@ class IdentitasTab extends Component
     public function mount(Client $client)
     {
         $this->client = $client->load(['accountRepresentative', 'pic', 'contacts']);
-    }
-
-    /** Logo tersimpan di disk `public` (folder avatars); jatuh balik ke monogram bila kosong. */
-    public function getLogoUrl(): ?string
-    {
-        $logo = $this->client->logo;
-        if (! $logo) {
-            return null;
-        }
-        if (str_starts_with($logo, 'http')) {
-            return $logo;
-        }
-        return Storage::disk('public')->url($logo);
     }
 
     /** Kontak person utama (type `primary`, jika tidak ada ambil yang pertama). */
@@ -73,19 +58,6 @@ class IdentitasTab extends Component
         return $this->client->NPWP;
     }
 
-    /** Up-to-2-letter monogram from the company name for the hero avatar. */
-    public function getInitials(): string
-    {
-        $words = preg_split('/\s+/', trim((string) $this->client->name));
-        $letters = collect($words)
-            ->filter()
-            ->take(2)
-            ->map(fn ($w) => mb_strtoupper(mb_substr($w, 0, 1)))
-            ->implode('');
-
-        return $letters ?: '?';
-    }
-
     /** Normalize an Indonesian phone number for `wa.me/...` links. */
     public function whatsAppUrl(?string $phone): ?string
     {
@@ -103,9 +75,10 @@ class IdentitasTab extends Component
         return "https://wa.me/{$clean}";
     }
 
-    public function getEditUrl(): string
+    public function hasTaxContract(): bool
     {
-        return ClientResource::getUrl('edit', ['record' => $this->client]);
+        return $this->client->ppn_contract || $this->client->pph_contract
+            || $this->client->bupot_contract || $this->client->pph_badan_contract;
     }
 
     /**
@@ -122,24 +95,20 @@ class IdentitasTab extends Component
         $contact  = $this->primaryContact();
         $hasPhone = $contact && (filled($contact->phone) || filled($contact->mobile));
 
-        // AR (pejabat KPP) baru relevan kalau klien punya kontrak pajak aktif.
-        $hasActiveContract = (bool) ($c->ppn_contract || $c->pph_contract
-            || $c->bupot_contract || $c->pph_badan_contract);
-
         // null = tidak relevan untuk klien ini → tidak ikut dihitung.
         $defs = [
             'identitas' => [
-                'label'  => 'Identitas Legal',
+                'label'  => 'Identitas legal',
                 'icon'   => 'building',
                 'fields' => [
-                    'Nama'       => filled($c->name),
-                    'Tipe Klien' => filled($c->client_type),
-                    'Sub Tipe'   => $isBadan ? filled($c->client_subtype) : null,
+                    'Nama legal'  => filled($c->name),
+                    'Tipe klien' => filled($c->client_type),
+                    'Bentuk badan'   => $isBadan ? filled($c->client_subtype) : null,
                     'Logo'       => filled($c->logo),
                 ],
             ],
             'pajak' => [
-                'label'  => 'Perpajakan',
+                'label'  => 'Identitas pajak',
                 'icon'   => 'receipt',
                 'fields' => [
                     // EFIN sengaja TIDAK dihitung — bersifat opsional.
@@ -148,7 +117,7 @@ class IdentitasTab extends Component
                 ],
             ],
             'kontak' => [
-                'label'  => 'Kontak & Alamat',
+                'label'  => 'Kontak dan alamat',
                 'icon'   => 'mail',
                 'fields' => [
                     'Email'   => filled($c->email),
@@ -157,12 +126,12 @@ class IdentitasTab extends Component
                 ],
             ],
             'pj' => [
-                'label'  => 'Penanggung Jawab',
+                'label'  => 'Penanggung jawab',
                 'icon'   => 'user',
                 'fields' => [
                     // AR wajib hanya saat ada kontrak pajak aktif; PIC hanya untuk Badan.
-                    'Account Rep.' => $hasActiveContract ? filled($c->ar_id) : null,
-                    'PIC'          => $isBadan ? filled($c->pic_id) : null,
+                    'Account Representative' => $this->hasTaxContract() ? filled($c->ar_id) : null,
+                    'PIC klien'    => $isBadan ? filled($c->pic_id) : null,
                 ],
             ],
         ];

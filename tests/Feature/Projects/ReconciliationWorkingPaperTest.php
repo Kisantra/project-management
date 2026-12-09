@@ -31,9 +31,11 @@ class ReconciliationWorkingPaperTest extends TestCase
         config(['broadcasting.default' => 'null']);
         $user = User::factory()->create();
         $user->assignRole(Role::findOrCreate('super-admin', 'web'));
+        $this->enterFixtureWorkspace($user);
         $this->actingAs($user);
         $client = Client::withoutEvents(fn () => Client::create(['name' => 'Klien K', 'status' => 'Active']));
         $this->project = Project::withoutEvents(fn () => Project::create([
+            'department_id' => $this->workspaceFixture()->department_id,
             'client_id' => $client->id, 'name' => 'Proyek K', 'type' => 'single', 'status' => 'analysis', 'due_date' => now()->addMonth(),
         ]));
         $this->sheet = Livewire::test(ProjectWorkingPaper::class, ['project' => $this->project, 'sheet' => 'K'])

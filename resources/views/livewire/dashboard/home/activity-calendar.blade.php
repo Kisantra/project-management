@@ -87,7 +87,7 @@
     }" x-init="$nextTick(() => { $refs.scroller.scrollLeft = $refs.scroller.scrollWidth; edges() })">
     <header class="kis-card__head">
         <div>
-            <h2 class="kis-card__title" id="activity-calendar-title">{{ $mine ? 'Aktivitas saya' : 'Aktivitas kantor' }}</h2>
+            <h2 class="kis-card__title" id="activity-calendar-title">{{ $mine ? 'Aktivitas saya' : 'Aktivitas ruang kerja' }}</h2>
             <p class="kis-card__sub">{{ $data['range'] }}</p>
         </div>
         <p class="desk-contribution-total"><strong>{{ number_format($data['total'], 0, ',', '.') }}</strong> aktivitas <span>· {{ $data['activeDays'] }} hari aktif</span></p>

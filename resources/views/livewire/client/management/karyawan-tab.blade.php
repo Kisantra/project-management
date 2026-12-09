@@ -1,54 +1,15 @@
 <div class="space-y-6">
-    {{-- Header Section --}}
-    <div
-        class="flex items-center justify-between rounded-2xl bg-gradient-to-r from-gray-50 to-gray-100 p-6 dark:from-gray-800 dark:to-gray-900">
-        <div>
-            <h2 class="text-2xl font-bold text-gray-900 dark:text-white">
-                Data Karyawan
-            </h2>
-            <p class="mt-1 text-sm text-gray-600 dark:text-gray-400">
-                Kelola data karyawan untuk {{ $client->name }}
-            </p>
-        </div>
+    <header class="client-panel-heading">
+        <h2>Karyawan klien</h2>
+        <x-filament::button wire:click="openCreateModal" icon="heroicon-o-plus">Tambah karyawan</x-filament::button>
+    </header>
 
-        <x-filament::button wire:click="openCreateModal" icon="heroicon-o-plus" size="lg">
-            Tambah Karyawan
-        </x-filament::button>
-    </div>
-
-    {{-- Stats Cards --}}
-    <div class="grid grid-cols-1 gap-4 sm:grid-cols-4">
-        @php
-        $statsConfig = [
-        ['label' => 'Total Karyawan', 'value' => $stats['total'] ?? 0, 'icon' => 'heroicon-o-users', 'color' =>
-        'text-blue-600 dark:text-blue-400'],
-        ['label' => 'Karyawan Aktif', 'value' => $stats['active'] ?? 0, 'icon' => 'heroicon-o-check-circle', 'color' =>
-        'text-green-600 dark:text-green-400'],
-        ['label' => 'Tidak Aktif', 'value' => $stats['inactive'] ?? 0, 'icon' => 'heroicon-o-x-circle', 'color' =>
-        'text-gray-600 dark:text-gray-400'],
-        ['label' => 'Karyawan Tetap', 'value' => $stats['tetap'] ?? 0, 'icon' => 'heroicon-o-briefcase', 'color' =>
-        'text-purple-600 dark:text-purple-400'],
-        ];
-        @endphp
-
-        @foreach($statsConfig as $stat)
-        <div class="rounded-xl bg-white p-5 shadow-sm transition-shadow hover:shadow-md dark:bg-gray-800">
-            <div class="flex items-center justify-between">
-                <div>
-                    <p class="text-sm font-medium text-gray-600 dark:text-gray-400">
-                        {{ $stat['label'] }}
-                    </p>
-                    <p class="mt-1 text-3xl font-bold text-gray-900 dark:text-white">
-                        {{ $stat['value'] }}
-                    </p>
-                </div>
-                <div class="flex h-12 w-12 items-center justify-center rounded-lg bg-gray-100 dark:bg-gray-700">
-                    <x-filament::icon :icon="$stat['icon']" class="h-6 w-6 {{ $stat['color'] }}" />
-                </div>
-            </div>
-        </div>
-        @endforeach
-    </div>
+    <x-client-management.stat-strip :items="[
+            'Total karyawan' => $stats['total'] ?? 0,
+            'Aktif' => $stats['active'] ?? 0,
+            'Nonaktif' => $stats['inactive'] ?? 0,
+            'Karyawan tetap' => $stats['tetap'] ?? 0,
+        ]" />
 
     {{-- Employees Table --}}
     <div class="overflow-hidden rounded-2xl bg-white shadow-sm dark:bg-gray-800">

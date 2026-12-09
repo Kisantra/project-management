@@ -42,6 +42,7 @@ class Edit extends Page implements HasForms
     
     public function mount(ClientCommunication $record): void
     {
+        Project::authorizeSelection(auth()->user(), $record->project_id);
         $this->record = $record;
         
         $this->form->fill([
@@ -66,6 +67,11 @@ class Edit extends Page implements HasForms
         ]);
     }
     
+    public function hydrate(): void
+    {
+        Project::authorizeSelection(auth()->user(), $this->record->project_id);
+    }
+
     public function form(Form $form): Form
     {
         return $form
@@ -92,7 +98,7 @@ class Edit extends Page implements HasForms
                                         if (!$clientId) {
                                             return [];
                                         }
-                                        return Project::where('client_id', $clientId)->pluck('name', 'id');
+                                        return Project::readableByStaff(auth()->user())->where('client_id', $clientId)->pluck('name', 'id');
                                     })
                                     ->searchable()
                                     ->preload()
@@ -264,6 +270,7 @@ class Edit extends Page implements HasForms
     public function save(): void
     {
         $data = $this->form->getState();
+        Project::authorizeSelection(auth()->user(), $data['project_id'] ?? null);
         
         $this->record->update($data);
         

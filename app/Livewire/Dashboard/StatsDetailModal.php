@@ -7,7 +7,7 @@ use App\Models\Project;
 use App\Models\RequiredDocument;
 use App\Models\SubmittedDocument;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Facades\Cache;
+use Illuminate\Database\Eloquent\Builder;
 
 class StatsDetailModal extends Component
 {
@@ -24,12 +24,8 @@ class StatsDetailModal extends Component
 
     public function viewDocument(SubmittedDocument $submission): void
     {
-        $submissionWithRelations = Cache::remember(
-            "submitted_document_{$submission->id}", 
-            300, 
-            fn() => SubmittedDocument::with('requiredDocument.submittedDocuments')
-                ->find($submission->id)
-        );
+        $submissionWithRelations = $this->visibleSubmissions()->with('requiredDocument.submittedDocuments')
+            ->findOrFail($submission->getKey());
 
         $allSubmissions = $submissionWithRelations->requiredDocument->submittedDocuments;
         $this->totalDocuments = $allSubmissions->count();
@@ -42,12 +38,8 @@ class StatsDetailModal extends Component
     {
         if (!$this->previewingDocument) return;
 
-        $requiredDocument = Cache::remember(
-            "required_document_{$this->previewingDocument->required_document_id}_submissions",
-            300,
-            fn() => RequiredDocument::with('submittedDocuments')
-                ->find($this->previewingDocument->required_document_id)
-        );
+        $requiredDocument = $this->visibleSubmissions()->with('requiredDocument.submittedDocuments')
+            ->findOrFail($this->previewingDocument->id)->requiredDocument;
 
         $allSubmissions = $requiredDocument->submittedDocuments;
         $this->currentIndex = ($this->currentIndex + 1) % $this->totalDocuments;
@@ -58,12 +50,8 @@ class StatsDetailModal extends Component
     {
         if (!$this->previewingDocument) return;
 
-        $requiredDocument = Cache::remember(
-            "required_document_{$this->previewingDocument->required_document_id}_submissions",
-            300,
-            fn() => RequiredDocument::with('submittedDocuments')
-                ->find($this->previewingDocument->required_document_id)
-        );
+        $requiredDocument = $this->visibleSubmissions()->with('requiredDocument.submittedDocuments')
+            ->findOrFail($this->previewingDocument->id)->requiredDocument;
 
         $allSubmissions = $requiredDocument->submittedDocuments;
         $this->currentIndex = ($this->currentIndex - 1 + $this->totalDocuments) % $this->totalDocuments;
@@ -79,13 +67,15 @@ class StatsDetailModal extends Component
 
     public function downloadDocument($documentId)
     {
-        $document = Cache::remember(
-            "download_document_{$documentId}", 
-            300, 
-            fn() => SubmittedDocument::find($documentId)
-        );
+        $document = $this->visibleSubmissions()->findOrFail($documentId);
 
-        return $document ? Storage::disk('public')->download($document->file_path) : null;
+        return Storage::disk('public')->download($document->file_path);
+    }
+
+    private function visibleSubmissions(): Builder
+    {
+        return SubmittedDocument::whereHas('requiredDocument.projectStep.project',
+            fn ($projects) => $projects->readableByStaff(auth()->user()));
     }
 
     public function mount($type, $data)
@@ -97,103 +87,101 @@ class StatsDetailModal extends Component
     private function enrichData($baseData)
     {
         $user = auth()->user();
-        $cacheKey = "stats_detail_{$this->type}_{$user->id}";
-        
-        return Cache::remember($cacheKey, 300, function () use ($baseData, $user) {
-            $enrichedData = $baseData;
-            $baseQuery = Project::query()
-                ->when(!$user->hasRole('super-admin'), function ($query) use ($user) {
-                    $query->whereHas('client', function ($q) use ($user) {
-                        $q->whereIn('id', $user->userClients()->pluck('client_id'));
-                    });
+        $enrichedData = $baseData;
+        $baseQuery = Project::readableByStaff($user)
+            ->when(!$user->hasRole('super-admin'), function ($query) use ($user) {
+                $query->whereHas('client', function ($q) use ($user) {
+                    $q->whereIn('id', $user->userClients()->pluck('client_id'));
                 });
+            });
 
-            switch ($this->type) {
-                case 'total':
-                    $projects = $baseQuery->with(['client', 'steps', 'statusRecord'])
-                        ->latest()
-                        ->take($this->queryLimit)
-                        ->get();
+        switch ($this->type) {
+            case 'total':
+                $projects = $baseQuery->with(['client', 'steps', 'statusRecord'])
+                    ->latest()
+                    ->take($this->queryLimit)
+                    ->get();
 
-                    $projectStats = $baseQuery->selectRaw('
-                        COUNT(*) as total,
-                        SUM(CASE WHEN status = "in_progress" THEN 1 ELSE 0 END) as active_count,
-                        SUM(CASE WHEN status = "on_hold" THEN 1 ELSE 0 END) as on_hold_count,
-                        SUM(CASE WHEN status = "completed" THEN 1 ELSE 0 END) as completed_count
-                    ')->first();
+                $projectStats = $baseQuery->selectRaw('
+                    COUNT(*) as total,
+                    SUM(CASE WHEN status = "in_progress" THEN 1 ELSE 0 END) as active_count,
+                    SUM(CASE WHEN status = "on_hold" THEN 1 ELSE 0 END) as on_hold_count,
+                    SUM(CASE WHEN status = "completed" THEN 1 ELSE 0 END) as completed_count
+                ')->first();
 
-                    $enrichedData = array_merge($enrichedData, [
-                        'recent_projects' => $projects,
-                        'active_count' => $projectStats->active_count,
-                        'on_hold_count' => $projectStats->on_hold_count,
-                        'completed_count' => $projectStats->completed_count,
-                        'on_schedule_percentage' => $this->calculateOnSchedulePercentage($projects),
-                        'efficiency_rate' => $this->calculateEfficiencyRate($projects)
-                    ]);
-                    break;
+                $enrichedData = array_merge($enrichedData, [
+                    'recent_projects' => $projects,
+                    'active_count' => $projectStats->active_count,
+                    'on_hold_count' => $projectStats->on_hold_count,
+                    'completed_count' => $projectStats->completed_count,
+                    'on_schedule_percentage' => $this->calculateOnSchedulePercentage($projects),
+                    'efficiency_rate' => $this->calculateEfficiencyRate($projects)
+                ]);
+                break;
 
-                case 'active':
-                    $activeProjects = $baseQuery->with(['client', 'steps', 'statusRecord'])
-                        ->where('status', 'in_progress')
-                        ->latest()
-                        ->take($this->queryLimit)
-                        ->get();
+            case 'active':
+                $activeProjects = $baseQuery->with(['client', 'steps', 'statusRecord'])
+                    ->where('status', 'in_progress')
+                    ->latest()
+                    ->take($this->queryLimit)
+                    ->get();
 
-                    $enrichedData = array_merge($enrichedData, [
-                        'active_projects' => $activeProjects,
-                        'initial_phase' => $activeProjects->where('completion_percentage', '<', 33)->count(),
-                        'mid_phase' => $activeProjects->whereBetween('completion_percentage', [33, 65])->count(),
-                        'final_phase' => $activeProjects->where('completion_percentage', '>=', 66)->count(),
-                        'on_schedule_percentage' => $this->calculateOnSchedulePercentage($activeProjects),
-                        'efficiency_rate' => $this->calculateEfficiencyRate($activeProjects)
-                    ]);
-                    break;
+                $enrichedData = array_merge($enrichedData, [
+                    'active_projects' => $activeProjects,
+                    'initial_phase' => $activeProjects->where('completion_percentage', '<', 33)->count(),
+                    'mid_phase' => $activeProjects->whereBetween('completion_percentage', [33, 65])->count(),
+                    'final_phase' => $activeProjects->where('completion_percentage', '>=', 66)->count(),
+                    'on_schedule_percentage' => $this->calculateOnSchedulePercentage($activeProjects),
+                    'efficiency_rate' => $this->calculateEfficiencyRate($activeProjects)
+                ]);
+                break;
 
-                case 'completed':
-                    $completedProjects = $baseQuery->with(['client', 'steps', 'statusRecord'])
-                        ->where('status', 'completed')
-                        ->latest()
-                        ->take($this->queryLimit)
-                        ->get();
+            case 'completed':
+                $completedProjects = $baseQuery->with(['client', 'steps', 'statusRecord'])
+                    ->where('status', 'completed')
+                    ->latest()
+                    ->take($this->queryLimit)
+                    ->get();
 
-                    $enrichedData = array_merge($enrichedData, [
-                        'completed_projects' => $completedProjects,
-                        'this_month' => $completedProjects->where('updated_at', '>=', now()->startOfMonth())->count(),
-                        'last_month' => $completedProjects->whereBetween('updated_at', [
-                            now()->subMonth()->startOfMonth(),
-                            now()->startOfMonth()
-                        ])->count(),
-                        'avg_duration' => round($completedProjects->avg(fn($project) => 
-                            $project->created_at->diffInDays($project->updated_at)
-                        )),
-                        'on_schedule_percentage' => $this->calculateOnSchedulePercentage($completedProjects),
-                        'efficiency_rate' => $this->calculateEfficiencyRate($completedProjects)
-                    ]);
-                    break;
+                $enrichedData = array_merge($enrichedData, [
+                    'completed_projects' => $completedProjects,
+                    'this_month' => $completedProjects->where('updated_at', '>=', now()->startOfMonth())->count(),
+                    'last_month' => $completedProjects->whereBetween('updated_at', [
+                        now()->subMonth()->startOfMonth(),
+                        now()->startOfMonth()
+                    ])->count(),
+                    'avg_duration' => round($completedProjects->avg(fn($project) =>
+                        $project->created_at->diffInDays($project->updated_at)
+                    )),
+                    'on_schedule_percentage' => $this->calculateOnSchedulePercentage($completedProjects),
+                    'efficiency_rate' => $this->calculateEfficiencyRate($completedProjects)
+                ]);
+                break;
 
-                case 'pending':
-                    $pendingDocs = RequiredDocument::with(['projectStep.project', 'submittedDocuments'])
-                        ->where('status', 'pending_review')
-                        ->when(!$user->hasRole('super-admin'), function ($query) use ($user) {
-                            $query->whereHas('projectStep.project.client', function ($q) use ($user) {
-                                $q->whereIn('id', $user->userClients()->pluck('client_id'));
-                            });
-                        })
-                        ->latest()
-                        ->take($this->queryLimit)
-                        ->get();
+            case 'pending':
+                $pendingDocs = RequiredDocument::whereHas('projectStep.project', fn ($projects) => $projects->readableByStaff($user))
+                    ->with(['projectStep.project', 'submittedDocuments'])
+                    ->where('status', 'pending_review')
+                    ->when(!$user->hasRole('super-admin'), function ($query) use ($user) {
+                        $query->whereHas('projectStep.project.client', function ($q) use ($user) {
+                            $q->whereIn('id', $user->userClients()->pluck('client_id'));
+                        });
+                    })
+                    ->latest()
+                    ->take($this->queryLimit)
+                    ->get();
 
-                    $enrichedData = array_merge($enrichedData, [
-                        'pending_documents' => $pendingDocs,
-                        'pending_review_count' => $pendingDocs->count(),
-                        'awaiting_count' => RequiredDocument::whereDoesntHave('submittedDocuments')->count(),
-                        'urgent_count' => $pendingDocs->where('is_urgent', true)->count()
-                    ]);
-                    break;
-            }
+                $enrichedData = array_merge($enrichedData, [
+                    'pending_documents' => $pendingDocs,
+                    'pending_review_count' => $pendingDocs->count(),
+                    'awaiting_count' => RequiredDocument::whereHas('projectStep.project', fn ($projects) => $projects->readableByStaff($user))
+                        ->whereDoesntHave('submittedDocuments')->count(),
+                    'urgent_count' => $pendingDocs->where('is_urgent', true)->count()
+                ]);
+                break;
+        }
 
-            return $enrichedData;
-        });
+        return $enrichedData;
     }
 
     private function calculateOnSchedulePercentage($projects)

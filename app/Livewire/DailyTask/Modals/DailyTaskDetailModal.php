@@ -2,8 +2,8 @@
 
 namespace App\Livewire\DailyTask\Modals;
 
+use App\Models\Project;
 use App\Models\DailyTask;
-use App\Models\DailyTaskSubTask;
 use App\Models\User;
 use Livewire\Component;
 use Filament\Forms;
@@ -139,6 +139,11 @@ class DailyTaskDetailModal extends Component implements HasForms, HasActions
             ->statePath('commentData');
     }
 
+    public function hydrate(): void
+    {
+        Project::authorizeSelection(auth()->user(), $this->task?->project_id);
+    }
+
     public function mount(): void
     {
         $this->editingTitle = false;
@@ -153,7 +158,7 @@ class DailyTaskDetailModal extends Component implements HasForms, HasActions
 
     public function openModal(int $taskId): void
     {
-        $this->task = DailyTask::with([
+        $this->task = DailyTask::inProjectWorkspace(auth()->user())->with([
             'project.client',
             'creator',
             'assignedUsers',
@@ -425,7 +430,7 @@ class DailyTaskDetailModal extends Component implements HasForms, HasActions
 
     public function toggleSubtask(int $subtaskId): void
     {
-        $subtask = DailyTaskSubTask::find($subtaskId);
+        $subtask = $this->task?->subtasks()->find($subtaskId);
         if ($subtask) {
             $newStatus = $subtask->status === 'completed' ? 'pending' : 'completed';
             $subtask->update(['status' => $newStatus]);

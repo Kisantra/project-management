@@ -3,7 +3,6 @@
 namespace App\Livewire\Client\Management;
 
 use App\Models\Client;
-use App\Models\ClientCommunication;
 use Livewire\Component;
 
 class KomunikasiTab extends Component
@@ -22,7 +21,7 @@ class KomunikasiTab extends Component
 
     public function loadCommunications()
     {
-        $this->communications = $this->client->communications()
+        $this->communications = $this->client->communications()->inProjectWorkspace(auth()->user())
             ->with('user')
             ->latest('communication_date')
             ->latest('communication_time_start')
@@ -31,7 +30,7 @@ class KomunikasiTab extends Component
 
     public function openDetailModal($communicationId)
     {
-        $this->viewingCommunication = ClientCommunication::with('user')
+        $this->viewingCommunication = $this->client->communications()->inProjectWorkspace(auth()->user())->with('user')
             ->find($communicationId);
         
         if ($this->viewingCommunication) {

@@ -59,7 +59,7 @@ class SendWorkingPaperPush implements ShouldQueue
         $paper = WorkingPaper::with('project.client')->find($this->paperId);
         if (! $device || $device->user?->status !== 'active' || ! $paper || $paper->status !== $this->status
             || $paper->revision_number !== $this->revision || $paper->project->status === 'completed'
-            || $paper->project->client?->status === 'Inactive' || ! WorkingPaper::canView($paper->project, $device->user)) {
+            || $paper->project->client?->status === 'Inactive' || ! WorkingPaper::canView($paper->project, $device->user->asProjectRecipient($paper->project))) {
             return;
         }
 

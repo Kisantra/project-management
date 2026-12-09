@@ -3,7 +3,6 @@
 namespace App\Livewire\DailyTask\Components;
 
 use App\Models\DailyTask;
-use App\Models\DailyTaskSubTask;
 use App\Models\Project;
 use App\Models\User;
 use Livewire\Component;
@@ -26,8 +25,14 @@ class DailyTaskItem extends Component implements HasForms
 
     protected $listeners = ['taskUpdated' => '$refresh'];
 
+    public function hydrate(): void
+    {
+        Project::authorizeSelection(auth()->user(), $this->task?->project_id);
+    }
+
     public function mount(DailyTask $task): void
     {
+        Project::authorizeSelection(auth()->user(), $task->project_id);
         $this->task = $task;
 
         // Set selected client based on current project
@@ -123,16 +128,9 @@ class DailyTaskItem extends Component implements HasForms
             return [];
         }
 
-        // Cache query result untuk menghindari multiple calls
-        return cache()->remember(
-            "projects_for_client_{$this->selectedClientId}",
-            60, // cache for 1 minute
-            fn() => Project::where('client_id', $this->selectedClientId)
-                ->whereIn('status', ['draft', 'in_progress', 'review'])
-                ->orderBy('name')
-                ->pluck('name', 'id')
-                ->toArray()
-        );
+        return Project::readableByStaff(auth()->user())->where('client_id', $this->selectedClientId)
+            ->whereIn('status', ['draft', 'in_progress', 'review'])
+            ->orderBy('name')->pluck('name', 'id')->toArray();
     }
 
     public function updateStatus(string $status): void
@@ -156,7 +154,7 @@ class DailyTaskItem extends Component implements HasForms
 
     public function toggleSubtask(int $subtaskId): void
     {
-        $subtask = DailyTaskSubTask::find($subtaskId);
+        $subtask = $this->task?->subtasks()->find($subtaskId);
         if ($subtask) {
             $newStatus = $subtask->status === 'completed' ? 'pending' : 'completed';
             $subtask->update(['status' => $newStatus]);
@@ -184,7 +182,7 @@ class DailyTaskItem extends Component implements HasForms
 
     public function deleteSubtask(int $subtaskId): void
     {
-        DailyTaskSubTask::find($subtaskId)?->delete();
+        $this->task?->subtasks()->find($subtaskId)?->delete();
         $this->task->refresh();
 
         Notification::make()
@@ -240,6 +238,7 @@ class DailyTaskItem extends Component implements HasForms
 
     public function updateProject($projectId): void
     {
+        Project::authorizeSelection(auth()->user(), $projectId);
         $this->task->update(['project_id' => $projectId]);
 
         $this->dispatch('taskUpdated');

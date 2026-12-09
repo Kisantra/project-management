@@ -133,9 +133,9 @@ class DailyTaskList extends Page
                                     ->options(function (callable $get) {
                                         $clientId = $get('client_id');
                                         if (!$clientId) {
-                                            return Project::orderBy('name')->pluck('name', 'id');
+                                            return Project::readableByStaff(auth()->user())->orderBy('name')->pluck('name', 'id');
                                         }
-                                        return Project::where('client_id', $clientId)
+                                        return Project::readableByStaff(auth()->user())->where('client_id', $clientId)
                                             ->orderBy('name')
                                             ->pluck('name', 'id');
                                     })
@@ -196,6 +196,7 @@ class DailyTaskList extends Page
                 ->action(function (array $data): void {
                     try {
                         // Create the main task
+                        Project::authorizeSelection(auth()->user(), $data['project_id'] ?? null);
                         $task = DailyTask::create([
                             'title' => $data['title'],
                             'description' => $data['description'] ?? null,

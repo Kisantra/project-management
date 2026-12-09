@@ -623,7 +623,7 @@ class ProsesClientIntake extends Page
         return [
             'name' => trim(($intake->service ?: $intake->name) . ' ' . $year),
             'pic_id' => null,
-            'department_id' => null,
+            'department_id' => auth()->user()?->department_id,
             'type' => $this->suggestedProjectType($intake->service),
             'priority' => 'normal',
             'sop_id' => null,

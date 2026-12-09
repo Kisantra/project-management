@@ -11,16 +11,13 @@ use App\Support\Ui\Tone;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 /**
  * Numbers behind the main dashboard (docs/mockups/dashboard-redesign.html).
  *
- * Two scopes: "kantor" (every active client and project) and "saya" (the
- * user's clients from user_clients, and projects where they are PIC or team
- * member). Results are cached per scope (and per user for "saya") for a few
- * minutes; the dashboard polls nothing, so a short TTL is enough.
+ * The team view follows the viewer's readable projects. The personal view narrows it
+ * to their own assignments within the active workspace.
  *
  * Which sections a user may see is decided by App\Filament\Pages\Dashboard.
  */
@@ -30,7 +27,7 @@ class HomeDashboard
 
     public const SAYA = 'saya';
 
-    protected const TTL = 300;
+    protected array $computed = [];
 
     protected ?array $clientIds = null;
 
@@ -54,9 +51,8 @@ class HomeDashboard
 
     protected function remember(string $key, Closure $callback): mixed
     {
-        $key = 'home:' . $key . ':' . $this->scope . ($this->isMine() ? ':' . $this->user->id : '') . ':' . Carbon::today()->toDateString();
-
-        return Cache::remember($key, self::TTL, $callback);
+        // Workspace membership, project ownership and hidden menus can change between requests.
+        return $this->computed[$key] ??= $callback();
     }
 
     // ─── Scope ───────────────────────────────────────────────────────
@@ -64,23 +60,29 @@ class HomeDashboard
     /** Clients in scope: null means every active client. */
     public function clientIds(): ?array
     {
-        if (! $this->isMine()) {
+        if (! $this->user->hasProjectWorkspace()) {
+            return [];
+        }
+        if (! $this->isMine() && $this->user->isSuperAdmin()) {
             return null;
         }
 
-        return $this->clientIds ??= DB::table('user_clients')
-            ->where('user_id', $this->user->id)
-            ->pluck('client_id')
-            ->map(fn ($id) => (int) $id)
-            ->unique()
-            ->values()
-            ->all();
+        $assignments = DB::table('user_clients')->select('client_id');
+        if ($this->isMine()) {
+            $assignments->where('user_id', $this->user->id);
+        } else {
+            $staff = $this->user->activeWorkspace()?->members()->internalStaff() ?? User::whereKey($this->user->id);
+            $assignments->whereIn('user_id', $staff->select('users.id'))
+                ->union(Project::readableByStaff($this->user)->select('client_id'));
+        }
+
+        return $this->clientIds ??= $assignments->distinct()->pluck('client_id')->map(fn ($id) => (int) $id)->all();
     }
 
     /** Projects of active clients in scope. */
     public function projects(): Builder
     {
-        return Project::query()
+        return Project::readableByStaff($this->user)
             ->whereHas('client', fn ($q) => $q->where('status', 'Active'))
             ->when($this->isMine(), fn ($q) => $q->where(fn ($w) => $w
                 ->where('pic_id', $this->user->id)
@@ -294,7 +296,7 @@ class HomeDashboard
     /** Clients with the highest gross sales this year (faktur keluaran DPP), and who handles them. */
     public function topClients(int $limit = 6): array
     {
-        return $this->remember('topclients', function () use ($limit) {
+        return $this->remember('topclients:'.$limit, function () use ($limit) {
             $year = Carbon::today()->year;
 
             $ranked = DB::table('invoices as i')
@@ -336,6 +338,39 @@ class HomeDashboard
     }
 
     // ─── Projects ────────────────────────────────────────────────────
+
+    /** Current project counts by SOP and status category, shared by both charts. */
+    public function projectPortfolio(): array
+    {
+        $counts = $this->projects()
+            ->leftJoin('sops', 'sops.id', '=', 'projects.sop_id')
+            ->leftJoin('project_statuses', 'project_statuses.key', '=', 'projects.status')
+            ->select(['sops.id as sop_id', 'sops.name', 'project_statuses.category'])
+            ->selectRaw('COUNT(*) AS quantity')
+            ->groupBy('sops.id', 'sops.name', 'project_statuses.category')
+            ->orderBy('sops.name')->orderBy('sops.id')
+            ->toBase()->get();
+
+        $labels = ['done' => 'Selesai', 'open' => 'Belum selesai', 'closed' => 'Ditutup'];
+        $sops = [];
+        foreach ($counts as $row) {
+            $key = $row->sop_id ?? 'none';
+            $status = match ($row->category) {
+                ProjectStatus::CATEGORY_DONE => 'done',
+                ProjectStatus::CATEGORY_ACTIVE, ProjectStatus::CATEGORY_NOT_STARTED => 'open',
+                ProjectStatus::CATEGORY_CLOSED => 'closed',
+                default => 'other',
+            };
+            if ($status === 'other') {
+                $labels['other'] = 'Status lainnya';
+            }
+            $sops[$key] ??= ['id' => $key, 'name' => $row->name ?? 'Tanpa SOP', 'total' => 0, 'counts' => []];
+            $sops[$key]['counts'][$status] = ($sops[$key]['counts'][$status] ?? 0) + (int) $row->quantity;
+            $sops[$key]['total'] += (int) $row->quantity;
+        }
+
+        return ['sops' => array_values($sops), 'labels' => $labels, 'total' => array_sum(array_column($sops, 'total'))];
+    }
 
     /** Projects started and completed per month, last twelve months (completion from the activity log). */
     public function projectFlow(): array
@@ -412,10 +447,23 @@ class HomeDashboard
         });
     }
 
+    private function taskAssignments(): \Illuminate\Database\Query\Builder
+    {
+        $assignments = DB::table('daily_task_assignments as a')
+            ->join('daily_tasks as t', 'a.daily_task_id', '=', 't.id');
+        if (! $this->user->hasProjectWorkspace()) {
+            return $assignments->whereRaw('1 = 0');
+        }
+        $colleagues = $this->user->activeWorkspace()?->members()->select('users.id') ?? User::whereKey($this->user->id)->select('id');
+        return $assignments->where(fn ($q) => $q
+            ->whereIn('t.project_id', Project::readableByStaff($this->user)->select('id'))
+            ->orWhere(fn ($general) => $general->whereNull('t.project_id')->whereIn('a.user_id', $colleagues)));
+    }
+
     /** Open projects per PIC split into on time and overdue, plus open daily tasks. */
     public function teamWorkload(int $limit = 8): array
     {
-        return $this->remember('workload', function () use ($limit) {
+        return $this->remember('workload:'.$limit, function () use ($limit) {
             $today = Carbon::today();
             $rows = (clone $this->openProjects())
                 ->leftJoin('users', 'projects.pic_id', '=', 'users.id')
@@ -425,8 +473,7 @@ class HomeDashboard
                 ->selectRaw('projects.pic_id, users.name, COUNT(*) AS open, SUM(projects.due_date < ?) AS late', [$today->toDateString()])
                 ->get();
 
-            $tasks = DB::table('daily_task_assignments as a')
-                ->join('daily_tasks as t', 'a.daily_task_id', '=', 't.id')
+            $tasks = $this->taskAssignments()
                 ->whereIn('t.status', ['pending', 'in_progress'])
                 ->groupBy('a.user_id')
                 ->selectRaw('a.user_id, COUNT(DISTINCT t.id) AS n')
@@ -510,8 +557,7 @@ class HomeDashboard
             ];
 
             if ($this->isMine()) {
-                $taskRow = DB::table('daily_task_assignments as a')
-                    ->join('daily_tasks as t', 'a.daily_task_id', '=', 't.id')
+                $taskRow = $this->taskAssignments()
                     ->where('a.user_id', $this->user->id)
                     ->whereDate('t.task_date', $today)
                     ->where('t.status', '<>', 'cancelled')
@@ -527,6 +573,10 @@ class HomeDashboard
                 $cards = [$lateCard, $soonCard, $taskCard, $tax ?? $docCard];
             } else {
                 $cards = array_values(array_filter([$tax, $lateCard, $soonCard, $docCard]));
+            }
+
+            if ($this->user->departmentBlocks('projects')) {
+                $cards = array_filter($cards, fn ($card) => ! in_array($card['key'], ['projects', 'soon', 'documents'], true));
             }
 
             return [
@@ -634,7 +684,7 @@ class HomeDashboard
                     $items[] = ['date' => $p->due_date, 'tone' => 'neutral', 'title' => $p->name, 'sub' => 'tenggat proyek · ' . ($p->client?->name ?? '–'), 'kind' => 'Proyek'];
                 });
 
-            \App\Models\CalendarEvent::query()
+            \App\Models\CalendarEvent::visibleTo($this->user)
                 ->with('client:id,name')
                 ->whereBetween('starts_at', [$today, $end->copy()->endOfDay()])
                 ->where('status', '<>', \App\Models\CalendarEvent::STATUS_CANCELED)
@@ -699,7 +749,7 @@ class HomeDashboard
 
     private function activityQuery(): Builder
     {
-        return UserActivity::query()->when($this->isMine(), fn ($q) => $q->forUser($this->user->id));
+        return UserActivity::visibleTo($this->user)->when($this->isMine(), fn ($q) => $q->forUser($this->user->id));
     }
 
     /** Latest activity: everyone's in "kantor", the user's own in "saya". */

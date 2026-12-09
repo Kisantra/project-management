@@ -5,6 +5,7 @@ namespace Database\Seeders;
 use App\Models\CaseEvidence;
 use App\Models\CaseIssue;
 use App\Models\Client;
+use App\Models\Department;
 use App\Models\ClientDocument;
 use App\Models\DataRequestPackage;
 use App\Models\Project;
@@ -42,6 +43,7 @@ class ExplanationPaperDemoSeeder extends Seeder
             $client = Client::firstOrCreate(['email' => self::EMAIL], ['name' => 'PT Contoh Niaga', 'status' => 'Active']);
             $client = Client::lockForUpdate()->findOrFail($client->id);
             $project = Project::firstOrCreate(['client_id' => $client->id, 'name' => self::PROJECT], [
+                'department_id' => Department::where('workspace_key', 'tax_audit')->sole()->id,
                 'type' => 'single', 'status' => 'analysis', 'priority' => 'normal', 'due_date' => now()->addWeeks(2),
                 'description' => 'Proyek contoh penjelasan selisih peredaran Desember dan ekualisasi objek PPh 23. Seluruh data dan lampiran bersifat simulasi.',
             ]);

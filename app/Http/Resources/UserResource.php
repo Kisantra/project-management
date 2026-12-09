@@ -17,8 +17,7 @@ class UserResource extends JsonResource
             'projects' => $this->whenLoaded('userProjects',
                 fn() => ProjectResource::collection($this->userProjects->pluck('project'))),
             'recent_activities' => $this->whenLoaded('activities', function() {
-                return $this->activities()
-                    ->get()
+                return $this->activities
                     ->map(function($activity) {
                         return [
                             'description' => $activity->description,
@@ -33,7 +32,7 @@ class UserResource extends JsonResource
                 'total_clients' => $this->userClients->count() ?? 0,
                 'total_documents' => $this->submittedDocuments->count() ?? 0,
                 'total_comments' => $this->comments->count() ?? 0,
-                'total_activities' => $this->activities()->count() ?? 0,
+                'total_activities' => $this->activities->count(),
             ],
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,

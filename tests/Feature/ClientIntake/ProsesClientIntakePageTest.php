@@ -12,6 +12,7 @@ use App\Models\Client;
 use App\Models\ClientDocument;
 use App\Models\ClientIntake;
 use App\Models\DailyTask;
+use App\Models\Department;
 use App\Models\Pic;
 use App\Models\Project;
 use App\Models\Sop;
@@ -46,6 +47,11 @@ class ProsesClientIntakePageTest extends ClientIntakeTestCase
         Filament::setCurrentPanel(Filament::getPanel('admin'));
 
         $this->staff = $this->grantClientAccess($this->makeUser('direktur', ['name' => 'Rina']));
+        $this->staff->update(['department_id' => Department::create(['name' => 'Layanan klien'])->id]);
+        $this->enterFixtureWorkspace($this->staff, $this->staff->department);
+        $this->staff->givePermissionTo(\Spatie\Permission\Models\Permission::create([
+            'name' => 'Buat proyek uji', 'guard_name' => 'web', 'http_path' => 'projects/create',
+        ]));
         $this->teamMember = $this->makeUser('staff');
         $this->actingAs($this->staff);
 

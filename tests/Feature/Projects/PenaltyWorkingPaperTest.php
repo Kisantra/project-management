@@ -31,9 +31,11 @@ class PenaltyWorkingPaperTest extends TestCase
         config(['broadcasting.default' => 'null']);
         $user = User::factory()->create();
         $user->assignRole(Role::findOrCreate('super-admin', 'web'));
+        $this->enterFixtureWorkspace($user);
         $this->actingAs($user);
         $client = Client::withoutEvents(fn () => Client::create(['name' => 'Klien S', 'status' => 'Active']));
         $this->project = Project::withoutEvents(fn () => Project::create([
+            'department_id' => $this->workspaceFixture()->department_id,
             'client_id' => $client->id, 'name' => 'Proyek S', 'type' => 'single', 'status' => 'analysis', 'due_date' => now()->addMonth(),
         ]));
         $this->page = $this->open()->call('createPaper')->set('form.tax_year', 2023)->call('savePenalty')->assertHasNoErrors();

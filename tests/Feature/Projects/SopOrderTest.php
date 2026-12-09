@@ -26,10 +26,14 @@ class SopOrderTest extends TestCase
 
         $this->actingAs(User::forceCreate([
             'name' => 'Uji SOP',
+            'department_id' => \App\Models\Department::create(['name' => 'SOP'])->id,
             'email' => 'uji-sop-' . uniqid() . '@example.test',
             'password' => bcrypt('rahasia'),
             'status' => 'active',
         ]));
+        $this->enterFixtureWorkspace(auth()->user(), auth()->user()->department);
+        $reader = \Spatie\Permission\Models\Permission::forceCreate(['name' => 'sop-project-reader', 'guard_name' => 'web', 'http_path' => 'projects/*']);
+        auth()->user()->givePermissionTo($reader);
     }
 
     public function test_new_sop_joins_the_end_of_the_order(): void
@@ -51,6 +55,7 @@ class SopOrderTest extends TestCase
             for ($i = 0; $i < $projects; $i++) {
                 Project::forceCreate([
                     'client_id' => $client->id,
+                    'department_id' => auth()->user()->department_id,
                     'name' => "Uji {$sop->name} {$i}",
                     'type' => 'single',
                     'due_date' => now()->addMonth()->toDateString(),

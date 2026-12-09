@@ -2,6 +2,7 @@
 
 namespace App\Livewire\DailyTask\Dashboard;
 
+use App\Models\Project;
 use Livewire\Component;
 use Livewire\Attributes\Url;
 use Livewire\Attributes\Computed;
@@ -34,6 +35,11 @@ class TasksByStatus extends Component
 
     // Loading state
     public bool $isLoading = false;
+
+    public function hydrate(): void
+    {
+        Project::authorizeSelection(auth()->user(), $this->task?->project_id);
+    }
 
     public function mount(): void
     {
@@ -103,7 +109,7 @@ class TasksByStatus extends Component
         $this->isLoading = true;
         
         try {
-            $task = DailyTask::findOrFail($taskId);
+            $task = DailyTask::inProjectWorkspace(auth()->user())->findOrFail($taskId);
             $task->update(['status' => $newStatus]);
             
             // Refresh counts
@@ -184,7 +190,7 @@ class TasksByStatus extends Component
     #[Computed]
     public function statusCounts()
     {
-        $baseQuery = DailyTask::query();
+        $baseQuery = DailyTask::inProjectWorkspace(auth()->user());
         $this->applyFilters($baseQuery);
 
         return [
@@ -206,7 +212,7 @@ class TasksByStatus extends Component
 
     protected function getTasksQuery(?string $status = null)
     {
-        $query = DailyTask::with(['assignedUsers', 'project.client', 'subtasks', 'creator'])
+        $query = DailyTask::inProjectWorkspace(auth()->user())->with(['assignedUsers', 'project.client', 'subtasks', 'creator'])
             ->latest('task_date')
             ->latest('created_at');
 
@@ -289,7 +295,7 @@ class TasksByStatus extends Component
 
     public function openTaskDetailModal(int $taskId): void
     {
-        $this->task = DailyTask::with([
+        $this->task = DailyTask::inProjectWorkspace(auth()->user())->with([
             'project.client', 
             'creator', 
             'assignedUsers', 

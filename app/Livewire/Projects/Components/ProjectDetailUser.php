@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Projects\Components;
 
+use App\Support\Access\WorkspaceNotification;
 use Livewire\Component;
 use App\Models\Project;
 use App\Models\User;
@@ -89,7 +90,7 @@ class ProjectDetailUser extends Component
             $client = $this->project->client;
 
             // Create notification for added user
-            $notification = Notification::make()
+            $notification = WorkspaceNotification::forProject($this->project->id)
                 ->title('Project Assignment')
                 ->body(sprintf(
                     "<strong>Client:</strong> %s<br><strong>Project:</strong> %s<br><strong>Assigned by:</strong> %s",
@@ -106,7 +107,7 @@ class ProjectDetailUser extends Component
                 ->success();
 
             // Send to the newly added user
-            $notification->sendToDatabase($addedUser)->broadcast($addedUser)->persistent();
+            $notification->deliver($addedUser, broadcast: true);
 
             // UI notification for current user
             Notification::make()
@@ -141,7 +142,7 @@ class ProjectDetailUser extends Component
                 ->delete();
 
             // Create notification for removed user
-            $notification = Notification::make()
+            $notification = WorkspaceNotification::forProject($this->project->id)
                 ->title('Project Removal')
                 ->body(sprintf(
                     "<strong>Client:</strong> %s<br><strong>Project:</strong> %s<br><strong>Removed by:</strong> %s<br><strong>Removal Date:</strong> %s",
@@ -153,7 +154,7 @@ class ProjectDetailUser extends Component
                 ->warning();
 
             // Send to the removed user
-            $notification->sendToDatabase($removedUser)->broadcast($removedUser)->persistent();
+            $notification->deliver($removedUser, broadcast: true);
 
             // UI notification for current user
             Notification::make()

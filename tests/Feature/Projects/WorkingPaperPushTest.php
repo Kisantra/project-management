@@ -29,6 +29,8 @@ class WorkingPaperPushTest extends TestCase
         $user = User::factory()->create(['status' => 'active']);
         $user->assignRole(Role::findOrCreate($role, 'web'));
 
+        $this->enterFixtureWorkspace($user);
+
         return $user;
     }
 
@@ -36,6 +38,7 @@ class WorkingPaperPushTest extends TestCase
     {
         $client = Client::withoutEvents(fn () => Client::create(['name' => 'Klien push', 'status' => 'Active']));
         $project = Project::withoutEvents(fn () => Project::create([
+            'department_id' => $this->workspaceFixture()->department_id,
             'client_id' => $client->id, 'type' => 'single', 'name' => 'Uji push', 'status' => 'analysis', 'due_date' => today()->addWeek(),
         ]));
         $paper = $project->workingPapers()->create([

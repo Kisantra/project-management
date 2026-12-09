@@ -98,7 +98,7 @@
             </x-filament::section>
         </div>
 
-    @elseif ($isEligible)
+    @elseif ($isEligible && \App\Filament\Resources\ProjectResource::canCreate() && \App\Filament\Resources\ProjectResource::canEdit($project))
         {{-- ============ CTA + WIZARD (toggled by Alpine) ============ --}}
         <div class="mt-6" x-data="{ show: false }">
             {{-- Default state: compact CTA --}}

@@ -1,20 +1,8 @@
 <div class="space-y-6">
-    {{-- Header Section --}}
-    <div
-        class="flex items-center justify-between rounded-2xl bg-gradient-to-r from-gray-50 to-gray-100 p-6 dark:from-gray-800 dark:to-gray-900">
-        <div>
-            <h2 class="text-2xl font-bold text-gray-900 dark:text-white">
-                Tim Konsultan
-            </h2>
-            <p class="mt-1 text-sm text-gray-600 dark:text-gray-400">
-                Kelola tim konsultan untuk setiap project {{ $client->name }}
-            </p>
-        </div>
-
-        <x-filament::button wire:click="openAssignModal" icon="heroicon-o-plus" size="lg">
-            Assign Konsultan
-        </x-filament::button>
-    </div>
+    <header class="client-panel-heading">
+        <h2>Tim konsultan</h2>
+        <x-filament::button wire:click="openAssignModal" icon="heroicon-o-plus">Tugaskan konsultan</x-filament::button>
+    </header>
 
     {{-- Projects List --}}
     <div class="space-y-6">

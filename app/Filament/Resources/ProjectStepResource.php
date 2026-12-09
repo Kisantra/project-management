@@ -30,6 +30,11 @@ class ProjectStepResource extends Resource
     protected static ?string $navigationIcon = 'heroicon-o-clipboard-document-list';
     protected static bool $shouldRegisterNavigation = false;
 
+    public static function getEloquentQuery(): Builder
+    {
+        return parent::getEloquentQuery()->whereIn('project_id', Project::readableByStaff(auth()->user())->select('id'));
+    }
+
     public static function form(Form $form): Form
     {
         return $form
@@ -47,9 +52,11 @@ class ProjectStepResource extends Resource
                             ->required()
                             ->label('Project Name')
                             ->searchable()
-                            ->options(Project::all()->pluck('name', 'id'))
+                            ->options(fn () => Project::readableByStaff(auth()->user())->pluck('name', 'id'))
+                            ->in(fn () => Project::readableByStaff(auth()->user())->pluck('id')->all())
                             ->afterStateUpdated(function ($state, callable $set) {
                                 if ($state) {
+                                    Project::authorizeSelection(auth()->user(), $state);
                                     $highestOrder = \App\Models\ProjectStep::where('project_id', $state)
                                         ->max('order') ?? 0;
                                     $set('order', $highestOrder + 1);

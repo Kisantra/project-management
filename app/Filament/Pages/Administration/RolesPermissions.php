@@ -40,7 +40,7 @@ class RolesPermissions extends Page
     protected static ?int $navigationSort = 2;
 
     /** Role names checked by name in the code base; they cannot be renamed or deleted. */
-    public const SYSTEM_ROLES = ['super-admin', 'client', 'staff', 'direktur', 'director', 'project-manager', 'verificator', 'manager'];
+    public const SYSTEM_ROLES = ['admin', 'super-admin', 'client', 'staff', 'direktur', 'director', 'project-manager', 'verificator', 'manager'];
 
     private const ACTION_LABELS = [
         '*' => 'Semua akses',

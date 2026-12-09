@@ -37,9 +37,10 @@ class CoretaxWorkingPaperTest extends TestCase
         config(['broadcasting.default' => 'null']);
         $user = User::factory()->create();
         $user->assignRole(Role::findOrCreate('super-admin', 'web'));
+        $this->enterFixtureWorkspace($user);
         $this->actingAs($user);
         $client = Client::withoutEvents(fn () => Client::create(['name' => 'Klien uji', 'status' => 'Active']));
-        $this->project = Project::withoutEvents(fn () => Project::create(['client_id' => $client->id, 'status' => 'analysis', 'type' => 'single',
+        $this->project = Project::withoutEvents(fn () => Project::create(['department_id' => $this->workspaceFixture()->department_id, 'client_id' => $client->id, 'status' => 'analysis', 'type' => 'single',
             'name' => 'Pengujian C', 'due_date' => now()->addWeek()]));
         $this->sheet = Livewire::test(ProjectWorkingPaper::class, ['project' => $this->project, 'sheet' => 'C'])
             ->assertSee('Buat lembar C-1')->call('createPaper')->set('form.tax_year', 2023)->call('saveCoretax')->assertHasNoErrors()

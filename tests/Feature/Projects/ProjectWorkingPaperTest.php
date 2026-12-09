@@ -30,11 +30,12 @@ class ProjectWorkingPaperTest extends TestCase
         parent::setUp();
         $user = User::factory()->create();
         $user->assignRole(Role::findOrCreate('super-admin', 'web'));
+        $this->enterFixtureWorkspace($user);
         $this->actingAs($user);
         $this->project = Project::withoutEvents(function () {
             $client = Client::withoutEvents(fn () => Client::create(['name' => 'Klien simulasi', 'status' => 'Active']));
 
-            return Project::create(['client_id' => $client->id, 'name' => 'Simulasi', 'status' => 'analysis', 'type' => 'single', 'due_date' => now()->addWeek()]);
+            return Project::create(['department_id' => $this->workspaceFixture()->department_id, 'client_id' => $client->id, 'name' => 'Simulasi', 'status' => 'analysis', 'type' => 'single', 'due_date' => now()->addWeek()]);
         });
         Storage::fake('local');
     }
@@ -73,6 +74,34 @@ class ProjectWorkingPaperTest extends TestCase
         $this->assertSame('versi pertama', $this->get($source.'/'.$rev->id)->assertOk()->baseResponse->getFile()->getContent());
         $this->get(route('projects.explanation.file', [$this->project, $point->id + 1, $file->id, $rev->id]))->assertNotFound();
         $page->call('editPoint', $point->id)->assertForbidden();
+    }
+
+    public function test_submission_can_be_retried_after_an_archive_write_failure(): void
+    {
+        $disk = Storage::disk('local');
+        $disk->put('example.txt', 'salinan asli');
+        $evidence = CaseEvidence::create(['project_id' => $this->project->id, 'index_code' => 'B-1',
+            'name' => 'Lampiran', 'origin' => 'office', 'file_path' => 'example.txt']);
+        $page = Livewire::test(ProjectWorkingPaper::class, ['project' => $this->project])
+            ->call('createPaper')->call('saveHeader')
+            ->call('editPoint')->set('form.title', 'Pembuktian')->set('form.djp_question', 'Apa buktinya?')
+            ->set('form.evidence', [$evidence->id])->call('savePoint')->assertHasNoErrors();
+        $paper = $this->project->workingPapers()->sole();
+        $directory = "working-papers/{$this->project->id}/archive";
+        // A file in place of the directory makes writing fail even when CI runs as root.
+        $disk->put($directory, 'penghalang');
+
+        $page->call('submit')->assertHasErrors('paper')->assertSee('Pengajuan belum tersimpan');
+        $this->assertSame('draft', $paper->fresh()->status);
+        $this->assertSame(0, $paper->revisions()->count());
+        $this->assertSame('salinan asli', $disk->get('example.txt'));
+
+        $disk->delete($directory);
+        $page->call('submit')->assertHasNoErrors()->assertSee('Menunggu verifikasi');
+        $archived = $paper->revisions()->sole()->snapshot['points'][0]['evidence'][0]['archive'];
+        $this->assertSame($directory.'/'.hash('sha256', 'salinan asli'), $archived['path']);
+        $this->assertSame('salinan asli', $disk->get($archived['path']));
+        $this->assertSame([$archived['path']], $disk->files($directory));
     }
 
     public function test_modal_validates_the_grid_and_round_trips_rupiah_without_losing_cents(): void
@@ -225,7 +254,7 @@ class ProjectWorkingPaperTest extends TestCase
             'name' => 'Lampiran', 'origin' => 'office', 'file_path' => 'laporan.txt']);
         Storage::disk('local')->put('laporan.txt', 'Isi lampiran');
         $url = route('projects.evidence.file', ['project' => $this->project, 'evidence' => $file->id]);
-        $other = Project::withoutEvents(fn () => Project::create(['client_id' => $this->project->client_id, 'name' => 'Proyek lain',
+        $other = Project::withoutEvents(fn () => Project::create(['department_id' => $this->workspaceFixture()->department_id, 'client_id' => $this->project->client_id, 'name' => 'Proyek lain',
             'status' => 'analysis', 'type' => 'single', 'due_date' => now()->addWeek()]));
         $this->get(route('projects.evidence.file', ['project' => $other, 'evidence' => $file->id]))->assertNotFound();
         Livewire::test(ProjectWorkingPaper::class, ['project' => $this->project, 'sheet' => 'B'])->call('createPaper');
@@ -293,7 +322,11 @@ class ProjectWorkingPaperTest extends TestCase
         $this->actingAs($user);
         Livewire::test(ProjectWorkingPaper::class, ['project' => $this->project])->assertForbidden();
 
+        $department = \App\Models\Department::create(['name' => 'Analisis']);
+        $this->project->update(['department_id' => $department->id]);
+        $user->update(['department_id' => $department->id]);
         $user->syncRoles([Role::findOrCreate('staff', 'web')]);
+        $this->enterFixtureWorkspace($user, $department);
         $permission = Permission::create(['name' => 'wp-test-'.$this->project->id, 'guard_name' => 'web', 'http_path' => 'projects/'.$this->project->id]);
         $user->givePermissionTo($permission);
         Livewire::test(ProjectWorkingPaper::class, ['project' => $this->project])->call('createPaper')->assertForbidden();

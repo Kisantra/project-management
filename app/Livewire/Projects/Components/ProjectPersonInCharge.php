@@ -2,9 +2,10 @@
 
 namespace App\Livewire\Projects\Components;
 
+use App\Support\Access\WorkspaceNotification;
 use App\Models\Project;
 use App\Models\User;
-use App\Support\Access\PathPermission;
+use App\Filament\Resources\ProjectResource;
 use Filament\Actions\Action;
 use Filament\Actions\Concerns\InteractsWithActions;
 use Filament\Actions\Contracts\HasActions;
@@ -29,7 +30,7 @@ class ProjectPersonInCharge extends Component implements HasActions, HasForms
     {
         $user = auth()->user();
 
-        return PathPermission::allows($user, 'projects/'.$this->project->id) && ! $user->hasRole(['staff', 'client']);
+        return ProjectResource::canEdit($this->project) && ! $user->hasRole(['staff', 'client']);
     }
 
     public function openChangePicModal(): void
@@ -231,22 +232,20 @@ class ProjectPersonInCharge extends Component implements HasActions, HasForms
                 
                 // Notify the new PIC
                 if ($newPic && $newPic->id !== auth()->id()) {
-                    Notification::make()
+                    WorkspaceNotification::forProject($this->project->id)
                         ->title($title)
                         ->body("Anda telah ditugaskan sebagai Penanggung Jawab untuk proyek '{$projectName}' ({$clientName}).")
                         ->success()
-                        ->sendToDatabase($newPic)
-                        ->broadcast($newPic);
+                        ->deliver($newPic, broadcast: true);
                 }
                 
                 // Notify the previous PIC if there was one
                 if ($previousPic && $previousPic->id !== auth()->id()) {
-                    Notification::make()
+                    WorkspaceNotification::forProject($this->project->id)
                         ->title($title)
                         ->body("Anda tidak lagi menjadi PIC untuk proyek '{$projectName}'. {$newPic->name} telah ditugaskan sebagai PIC yang baru.")
                         ->warning()
-                        ->sendToDatabase($previousPic)
-                        ->broadcast($previousPic);
+                        ->deliver($previousPic, broadcast: true);
                 }
                 break;
                 
@@ -256,12 +255,11 @@ class ProjectPersonInCharge extends Component implements HasActions, HasForms
                 
                 // Notify the removed PIC
                 if ($previousPic && $previousPic->id !== auth()->id()) {
-                    Notification::make()
+                    WorkspaceNotification::forProject($this->project->id)
                         ->title($title)
                         ->body("Anda tidak lagi menjadi Penanggung Jawab untuk proyek '{$projectName}' ({$clientName}).")
                         ->warning()
-                        ->sendToDatabase($previousPic)
-                        ->broadcast($previousPic);
+                        ->deliver($previousPic, broadcast: true);
                 }
                 break;
         }
@@ -274,7 +272,7 @@ class ProjectPersonInCharge extends Component implements HasActions, HasForms
             ->get();
         
         foreach ($teamMembers as $member) {
-            Notification::make()
+            WorkspaceNotification::forProject($this->project->id)
                 ->title($title)
                 ->body($body)
                 ->info()
@@ -283,8 +281,7 @@ class ProjectPersonInCharge extends Component implements HasActions, HasForms
                         ->label('View Project')
                         ->url(route('filament.admin.resources.projects.view', ['record' => $this->project->id])),
                 ])
-                ->sendToDatabase($member)
-                ->broadcast($member);
+                ->deliver($member, broadcast: true);
         }
         
         // Log activity

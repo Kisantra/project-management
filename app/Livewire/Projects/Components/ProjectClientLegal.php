@@ -4,6 +4,7 @@ namespace App\Livewire\Projects\Components;
 
 use App\Models\ClientDocument;
 use App\Models\Project;
+use App\Filament\Resources\ProjectResource;
 use App\Models\User;
 use App\Services\Projects\ClientDocumentFollowUp;
 use Filament\Actions\Action;
@@ -94,7 +95,7 @@ class ProjectClientLegal extends Component implements HasForms, HasActions
 
     public function uploadAction(): Action
     {
-        return Action::make('upload')->label('Unggah berkas')->icon('heroicon-o-arrow-up-tray')
+        return Action::make('upload')->visible(fn () => ProjectResource::canEdit($this->project))->label('Unggah berkas')->icon('heroicon-o-arrow-up-tray')
             ->modalHeading('Unggah berkas klien')->modalWidth('lg')->modalFooterActionsAlignment('end')
             ->modalSubmitActionLabel('Simpan berkas')->modalCancelActionLabel('Batal')
             ->modalDescription(fn (array $arguments) => $this->outstanding->get($arguments['target'] ?? '')['name'] ?? $this->project->client->name)
@@ -154,7 +155,7 @@ class ProjectClientLegal extends Component implements HasForms, HasActions
 
     public function deleteAction(): Action
     {
-        return Action::make('delete')->label('Hapus berkas')->color('danger')->requiresConfirmation()
+        return Action::make('delete')->visible(fn () => ProjectResource::canEdit($this->project))->label('Hapus berkas')->color('danger')->requiresConfirmation()
             ->modalDescription(fn (array $arguments) => $this->files()->findOrFail($arguments['document'] ?? 0)->file_name)
             ->modalSubmitActionLabel('Hapus')->modalCancelActionLabel('Batal')
             ->action(function (array $arguments) {
@@ -239,6 +240,7 @@ class ProjectClientLegal extends Component implements HasForms, HasActions
     {
         $archive = $this->section === 'files';
         return view('livewire.projects.components.project-client-legal', [
+            'canEdit' => ProjectResource::canEdit($this->project),
             'outstanding' => $this->outstanding,
             'fileCount' => $this->files()->count(),
             'documents' => $archive ? $this->documents : null,

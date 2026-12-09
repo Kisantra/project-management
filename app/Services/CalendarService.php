@@ -2,12 +2,14 @@
 
 namespace App\Services;
 
+use App\Support\Access\WorkspaceNotification;
 use App\Models\CalendarEvent;
 use App\Models\CalendarEventReminder;
+use App\Models\Project;
 use App\Models\User;
+use Illuminate\Validation\ValidationException;
 use Carbon\Carbon;
 use Filament\Notifications\Actions\Action;
-use Filament\Notifications\Notification;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -25,6 +27,7 @@ class CalendarService
     public function create(array $data, User $by): CalendarEvent
     {
         return DB::transaction(function () use ($data, $by) {
+            $this->validateAudience($data, $by);
             [$startsAt, $endsAt] = $this->times($data);
 
             $event = CalendarEvent::create([
@@ -55,6 +58,8 @@ class CalendarService
     public function update(CalendarEvent $event, array $data, User $by): CalendarEvent
     {
         return DB::transaction(function () use ($event, $data, $by) {
+            abort_unless($event->canBeManagedBy($by) && CalendarEvent::visibleTo($by)->whereKey($event->id)->exists(), 403);
+            $this->validateAudience($data, $by);
             [$startsAt, $endsAt] = $this->times($data);
             $before = $event->participants()->pluck('users.id');
 
@@ -140,12 +145,12 @@ class CalendarService
             $event = $reminder->event;
 
             foreach ($event->participants as $user) {
-                Notification::make()
+                WorkspaceNotification::forEvent($event)
                     ->title($event->kindLabel() . ': ' . $event->title)
                     ->body($this->when($event) . ($event->client ? ' · ' . $event->client->name : '') . ($event->location ? ' · ' . $event->location : ''))
                     ->icon('heroicon-o-calendar-days')
                     ->actions([Action::make('buka')->label('Buka kalender')->url($this->url($event))])
-                    ->sendToDatabase($user);
+                    ->deliver($user);
             }
 
             $reminder->update(['sent_at' => now()]);
@@ -157,6 +162,39 @@ class CalendarService
     /* ------------------------------------------------------------------ */
     /* Internals                                                           */
     /* ------------------------------------------------------------------ */
+
+    private function validateAudience(array $data, User $by): void
+    {
+        abort_unless($by->canOpenCalendar(), 403);
+
+        if (empty($data['project_id'])) {
+            return;
+        }
+
+        $project = Project::readableByStaff($by)->whereKey($data['project_id'])
+            ->when($data['client_id'] ?? null, fn ($q, $id) => $q->where('client_id', $id))->first();
+        if (! $project) {
+            throw ValidationException::withMessages(['project_id' => 'Pilih proyek di workspace Anda yang sesuai dengan klien.']);
+        }
+        $invited = array_unique($data['participants'] ?? []);
+        if ($invited && $this->projectParticipants($project, $invited)->count() !== count($invited)) {
+            throw ValidationException::withMessages(['participants' => 'Pilih peserta yang memiliki akses ke proyek ini.']);
+        }
+    }
+
+    public function projectParticipants(Project $project, ?array $ids = null): Collection
+    {
+        return User::with(['roles.permissions', 'permissions'])->internalStaff()
+            ->where(fn ($users) => $users->whereHas('workspaces', fn ($workspaces) => $workspaces->where('department_id', $project->department_id))
+                ->orWhereHas('roles', fn ($roles) => $roles->where('name', 'super-admin')))
+            ->when($ids !== null, fn ($q) => $q->whereKey($ids))
+            ->orderBy('name')->get()
+            ->filter(function (User $user) use ($project) {
+                $recipient = $user->asProjectRecipient($project);
+
+                return $recipient && $project->isReadableBy($recipient) && $recipient->canOpenCalendar();
+            });
+    }
 
     /** @return array{0: Carbon, 1: ?Carbon} */
     protected function times(array $data): array
@@ -209,12 +247,12 @@ class CalendarService
         $event->loadMissing('client');
 
         foreach (User::query()->whereIn('id', $userIds)->get() as $user) {
-            Notification::make()
+            WorkspaceNotification::forEvent($event)
                 ->title('Anda diundang: ' . $event->title)
                 ->body($event->kindLabel() . ' · ' . $this->when($event) . ($event->client ? ' · ' . $event->client->name : ''))
                 ->icon('heroicon-o-calendar-days')
                 ->actions([Action::make('buka')->label('Buka kalender')->url($this->url($event))])
-                ->sendToDatabase($user);
+                ->deliver($user);
         }
     }
 

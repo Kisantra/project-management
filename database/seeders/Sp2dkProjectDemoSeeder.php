@@ -4,6 +4,7 @@ namespace Database\Seeders;
 
 use App\Models\CaseIssue;
 use App\Models\Client;
+use App\Models\Department;
 use App\Models\Project;
 use App\Models\Sop;
 use App\Models\User;
@@ -36,6 +37,7 @@ class Sp2dkProjectDemoSeeder extends ExplanationPaperDemoSeeder
                 ]], ['email'], ['email']);
                 $client = Client::where('email', static::EMAIL)->firstOrFail();
                 $project = $client->projects()->firstOrCreate(['name' => static::PROJECT], [
+                    'department_id' => Department::where('workspace_key', 'tax_audit')->sole()->id,
                     'type' => 'single', 'status' => 'analysis', 'priority' => 'normal', 'due_date' => '2026-12-17',
                     'description' => 'Contoh penjelasan selisih peredaran Desember dan ekualisasi objek PPh 23. Seluruh data, lampiran, dan review merupakan simulasi.',
                 ]);

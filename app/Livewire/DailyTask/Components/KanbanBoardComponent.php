@@ -79,7 +79,6 @@ class KanbanBoardComponent extends Component implements HasForms
 
     // Performance optimization
     public int $maxCardsPerColumn = 100;
-    public bool $showCompletedTasks = true;
 
     protected $listeners = [
         'taskUpdated' => 'handleRefresh',
@@ -212,9 +211,6 @@ class KanbanBoardComponent extends Component implements HasForms
         $filters = $this->currentFilters;
         $service = app(TaskFilterService::class);
         $service->apply($query, $filters);
-        if (! $this->showCompletedTasks) {
-            $query->where('status', '!=', 'completed');
-        }
         $service->applySorting($query, $filters['sort_by'] ?? 'priority', $filters['sort_direction'] ?? 'desc');
 
         return $query;
@@ -248,6 +244,9 @@ class KanbanBoardComponent extends Component implements HasForms
         $selected = $this->currentFilters['status'] ?? [];
 
         return array_filter($this->columns, function (string $status) use ($selected): bool {
+            if ($status === 'completed' && ($this->currentFilters['hide_completed'] ?? false)) {
+                return false;
+            }
             if ($selected) {
                 return in_array($status, $selected, true);
             }
@@ -578,15 +577,6 @@ class KanbanBoardComponent extends Component implements HasForms
                 ->pluck('name', 'id')
                 ->toArray()
         );
-    }
-
-    /**
-     * Toggle show completed tasks
-     */
-    public function toggleCompletedTasks(): void
-    {
-        $this->showCompletedTasks = !$this->showCompletedTasks;
-        $this->handleRefresh();
     }
 
     /**

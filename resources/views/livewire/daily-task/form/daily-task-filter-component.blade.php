@@ -3,6 +3,8 @@
     $mine = $assignees === [(int) auth()->id()];
     $mode = $filterData['view_mode'] ?? 'kanban';
     $chips = array_filter($activeFilters, fn ($item) => !($mine && $item['type'] === 'assignee'));
+    $period = $filterData['work_period'] ?? 'all';
+    $hideCompleted = $filterData['hide_completed'] ?? false;
     $quickMenus = [
         'date_preset' => ['Tenggat', 'heroicon-o-calendar-days', ['today' => 'Hari ini', 'tomorrow' => 'Besok', 'this_week' => 'Minggu ini', 'next_week' => 'Minggu depan', 'this_month' => 'Bulan ini', 'overdue' => 'Terlambat']],
         'status' => ['Status', 'heroicon-o-adjustments-vertical', $statusOptions],
@@ -57,6 +59,19 @@
                 <x-heroicon-o-adjustments-horizontal /><span>Filter lainnya</span>
             </button>
         </div>
+    </div>
+    <div class="dt-period-line">
+        <div class="dt-work-period">
+            <span id="dt-work-period-label">Periode kerja</span>
+            <div class="dt-period-options" role="group" aria-labelledby="dt-work-period-label">
+                @foreach (['all' => 'Semua waktu', 'today' => 'Hari ini', 'this_week' => 'Minggu ini', 'this_month' => 'Bulan ini'] as $value => $label)
+                    <button type="button" wire:click="$set('filterData.work_period', '{{ $value }}')" aria-pressed="{{ $period === $value ? 'true' : 'false' }}">{{ $label }}</button>
+                @endforeach
+            </div>
+        </div>
+        <button type="button" role="switch" class="dt-hide-completed" aria-checked="{{ $hideCompleted ? 'true' : 'false' }}" wire:click="toggleHideCompleted">
+            <span class="dt-toggle-track" aria-hidden="true"></span>Sembunyikan tugas selesai
+        </button>
     </div>
     @if ($chips)
         <div class="dt-chips">

@@ -102,7 +102,7 @@ routes/
 ## Conventions & patterns
 
 ### Filament resources
-- Navigation groups are fixed in [AdminPanelProvider.php:57-65](app/Providers/Filament/AdminPanelProvider.php#L57-L65): `Project Management`, `Tax Management`, `Tugas Harian` (menus currently hidden), `Client Management`, `Standard Operating Procedures`, `Master Data`, `Administration`. Pick one — don't invent new groups.
+- Navigation groups are fixed in [AdminPanelProvider.php:57-65](app/Providers/Filament/AdminPanelProvider.php#L57-L65): `Project Management`, `Tax Management`, `Tugas Harian` (admin and super-admin, subject to page permissions and workspace settings), `Client Management`, `Standard Operating Procedures`, `Master Data`, `Administration`. Pick one — don't invent new groups.
 - **Letters (Penyuratan) do not live here.** The letters module moved to the digital-marketing app (`~/Projects/client-management`, Surat menu), which is the office's single register for outgoing letters. Don't rebuild letter templates, numbering or signatures in this repo.
 - Access control: every Spatie permission has path patterns in `permissions.http_path` (e.g. `clients*`). [AuthorizePanelPath](app/Http/Middleware/AuthorizePanelPath.php) blocks any admin URL that none of the user's permissions match ([PathPermission](app/Support/Access/PathPermission.php) holds the matching rules; super-admin passes everything via `Gate::before`). A new page is therefore 403 for non-super-admins until a permission covers its path: add or extend one on `/peran-izin`. Resources may additionally check `auth()->user()->can('clients.*')`; set both `shouldRegisterNavigation()` and `canAccess()` so the menu matches what the user can open.
 - Primary color is **Cyan** (overridden from Amber later in the provider).

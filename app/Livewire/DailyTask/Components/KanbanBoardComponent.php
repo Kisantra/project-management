@@ -4,6 +4,7 @@
 namespace App\Livewire\DailyTask\Components;
 
 use App\Models\DailyTask;
+use App\Services\DailyTask\DailyTaskList\TaskFilterService;
 use App\Models\User;
 use App\Models\Project;
 use Livewire\Component;
@@ -28,22 +29,28 @@ class KanbanBoardComponent extends Component implements HasForms
     // Column configuration
     public array $columns = [
         'pending' => [
-            'title' => 'To Do',
+            'title' => 'Menunggu',
             'icon' => 'heroicon-o-queue-list',
             'color' => 'gray',
             'limit' => null
         ],
         'in_progress' => [
-            'title' => 'In Progress',
+            'title' => 'Dikerjakan',
             'icon' => 'heroicon-o-arrow-path',
             'color' => 'blue',
             'limit' => 5 // WIP limit
         ],
         'completed' => [
-            'title' => 'Done',
+            'title' => 'Selesai',
             'icon' => 'heroicon-o-check-circle',
             'color' => 'green',
             'limit' => null
+        ],
+        'cancelled' => [
+            'title' => 'Dibatalkan',
+            'icon' => 'heroicon-o-no-symbol',
+            'color' => 'gray',
+            'limit' => null,
         ],
     ];
 
@@ -61,6 +68,7 @@ class KanbanBoardComponent extends Component implements HasForms
         'pending' => 10,
         'in_progress' => 10,
         'completed' => 10,
+        'cancelled' => 10,
     ];
 
     public int $tasksPerLoad = 10;
@@ -78,7 +86,6 @@ class KanbanBoardComponent extends Component implements HasForms
         'task-created' => 'handleRefresh',
         'taskStatusChanged' => 'handleRefresh',
         'taskDeleted' => 'handleRefresh',
-        'filtersChanged' => 'updateFilters',
         'filtersUpdated' => 'updateFilters',
         'taskMoved' => 'handleTaskMoved',
         'loadMoreTasks' => 'loadMoreTasksInColumn',
@@ -130,23 +137,24 @@ class KanbanBoardComponent extends Component implements HasForms
     /**
      * Update filters from parent component or dashboard
      */
-    #[On('filtersChanged')]
-    #[On('filtersUpdated')]
     public function updateFilters(array $filters): void
     {
         $this->currentFilters = array_merge($this->currentFilters, $filters);
+        $this->creatingInColumn = [];
+        $this->currentFormStatus = null;
 
         // Reset loaded tasks count when filters change
         $this->loadedTasksPerColumn = [
             'pending' => 10,
             'in_progress' => 10,
             'completed' => 10,
+            'cancelled' => 10,
         ];
 
         // Clear computed property cache
-        unset($this->kanbanTasks);
+        unset($this->kanbanTasks, $this->columnTotals);
 
-        $this->dispatch('$refresh');
+
     }
 
     /**
@@ -154,8 +162,8 @@ class KanbanBoardComponent extends Component implements HasForms
      */
     public function handleRefresh(): void
     {
-        unset($this->kanbanTasks);
-        $this->dispatch('$refresh');
+        unset($this->kanbanTasks, $this->columnTotals);
+
     }
 
     /**
@@ -165,15 +173,13 @@ class KanbanBoardComponent extends Component implements HasForms
     {
         $this->loadingMore[$status] = true;
 
-        // Simulate loading delay for better UX
-        usleep(300000); // 300ms delay
 
         $this->loadedTasksPerColumn[$status] += $this->tasksPerLoad;
 
         $this->loadingMore[$status] = false;
 
         // Clear cache to reload
-        unset($this->kanbanTasks);
+        unset($this->kanbanTasks, $this->columnTotals);
     }
 
     /**
@@ -203,72 +209,13 @@ class KanbanBoardComponent extends Component implements HasForms
                 'updated_at'
             ]);
 
-        // Apply filters from parent component
-        if (!empty($this->currentFilters['search'])) {
-            $search = $this->currentFilters['search'];
-            $query->where(function ($q) use ($search) {
-                $q->where('title', 'like', "%{$search}%")
-                    ->orWhere('description', 'like', "%{$search}%");
-            });
-        }
-
-        if (!empty($this->currentFilters['priority'])) {
-            $query->whereIn('priority', $this->currentFilters['priority']);
-        }
-
-        if (!empty($this->currentFilters['project'])) {
-            $query->whereIn('project_id', $this->currentFilters['project']);
-        }
-
-        if (!empty($this->currentFilters['assignee'])) {
-            $query->whereHas('assignedUsers', function ($q) {
-                $q->whereIn('user_id', $this->currentFilters['assignee']);
-            });
-        }
-
-        // Handle date filters from dashboard
-        if (!empty($this->currentFilters['from']) && !empty($this->currentFilters['to'])) {
-            $query->whereBetween('task_date', [
-                $this->currentFilters['from'],
-                $this->currentFilters['to']
-            ]);
-        } elseif (!empty($this->currentFilters['date'])) {
-            $query->whereDate('task_date', $this->currentFilters['date']);
-        } elseif (!empty($this->currentFilters['date_start']) && !empty($this->currentFilters['date_end'])) {
-            $query->whereBetween('task_date', [
-                $this->currentFilters['date_start'],
-                $this->currentFilters['date_end']
-            ]);
-        }
-
-        // Handle department filter from dashboard
-        if (!empty($this->currentFilters['department'])) {
-            $query->whereHas('assignedUsers', function ($q) {
-                $q->where('department_id', $this->currentFilters['department']);
-            });
-        }
-
-        // Handle position filter from dashboard
-        if (!empty($this->currentFilters['position'])) {
-            $query->whereHas('assignedUsers', function ($q) {
-                $q->where('position', $this->currentFilters['position']);
-            });
-        }
-
-        // Filter by status (don't show completed if toggled off)
-        if (!$this->showCompletedTasks) {
+        $filters = $this->currentFilters;
+        $service = app(TaskFilterService::class);
+        $service->apply($query, $filters);
+        if (! $this->showCompletedTasks) {
             $query->where('status', '!=', 'completed');
         }
-
-        // Sort by priority and due date for Kanban
-        $query->orderByRaw("
-            CASE priority
-                WHEN 'urgent' THEN 1
-                WHEN 'high' THEN 2
-                WHEN 'normal' THEN 3
-                WHEN 'low' THEN 4
-            END
-        ")->orderBy('task_date', 'asc');
+        $service->applySorting($query, $filters['sort_by'] ?? 'priority', $filters['sort_direction'] ?? 'desc');
 
         return $query;
     }
@@ -279,24 +226,34 @@ class KanbanBoardComponent extends Component implements HasForms
     #[Computed]
     public function kanbanTasks(): Collection
     {
-        $tasks = $this->getTasksQuery()->get();
-
-        // Group by status
-        $grouped = $tasks->groupBy('status');
-
-        // Ensure all columns exist even if empty
         $result = collect();
-        foreach (array_keys($this->columns) as $status) {
-            $columnTasks = $grouped->get($status, collect());
-
-            // Apply lazy loading - only take the number of loaded tasks
+        foreach (array_keys($this->visibleColumns()) as $status) {
             $limit = $this->loadedTasksPerColumn[$status] ?? $this->tasksPerLoad;
-            $columnTasks = $columnTasks->take($limit);
-
-            $result->put($status, $columnTasks);
+            $result->put($status, $this->getTasksQuery()->withCount('comments')->where('status', $status)
+                ->orderBy('id')->limit($limit)->get());
         }
 
         return $result;
+    }
+
+    #[Computed]
+    public function columnTotals(): Collection
+    {
+        return $this->getTasksQuery()->toBase()->reorder()->select('status')
+            ->selectRaw('COUNT(*) as total')->groupBy('status')->pluck('total', 'status');
+    }
+
+    private function visibleColumns(): array
+    {
+        $selected = $this->currentFilters['status'] ?? [];
+
+        return array_filter($this->columns, function (string $status) use ($selected): bool {
+            if ($selected) {
+                return in_array($status, $selected, true);
+            }
+
+            return $status !== 'cancelled' || $this->columnTotals->get($status, 0) > 0;
+        }, ARRAY_FILTER_USE_KEY);
     }
 
     /**
@@ -379,7 +336,6 @@ class KanbanBoardComponent extends Component implements HasForms
                 }
             }
 
-            $oldStatus = $task->status;
             $task->update(['status' => $newStatus]);
 
             // Auto-set start_task_date when moved to in_progress
@@ -388,12 +344,13 @@ class KanbanBoardComponent extends Component implements HasForms
             }
 
             Notification::make()
-                ->title('Task Moved')
-                ->body("Task '{$task->title}' moved from {$this->columns[$oldStatus]['title']} to {$this->columns[$newStatus]['title']}")
+                ->title('Tugas dipindahkan')
+                ->body($task->title.' · '.$this->columns[$newStatus]['title'])
                 ->success()
                 ->send();
 
             $this->handleRefresh();
+            $this->dispatch('taskUpdated')->to(DailyTaskListComponent::class);
 
         } catch (\Exception $e) {
             Notification::make()
@@ -487,6 +444,7 @@ class KanbanBoardComponent extends Component implements HasForms
             ->send();
 
         $this->handleRefresh();
+        $this->dispatch('task-created')->to(DailyTaskListComponent::class);
     }
 
     /**
@@ -576,6 +534,7 @@ class KanbanBoardComponent extends Component implements HasForms
                 ->send();
 
             $this->handleRefresh();
+            $this->dispatch('taskUpdated')->to(DailyTaskListComponent::class);
         }
     }
 
@@ -600,6 +559,7 @@ class KanbanBoardComponent extends Component implements HasForms
             ->send();
 
         $this->handleRefresh();
+        $this->dispatch('taskUpdated')->to(DailyTaskListComponent::class);
     }
 
     /**
@@ -646,7 +606,9 @@ class KanbanBoardComponent extends Component implements HasForms
 
         return view('livewire.daily-task.components.kanban-board-component', [
             'kanbanTasks' => $this->kanbanTasks,
-            'columns' => $this->columns,
+            'visibleColumns' => $this->visibleColumns(),
+            'columnTotals' => $this->columnTotals,
+            'assignableUsers' => $this->getUserOptions(),
         ]);
     }
 }

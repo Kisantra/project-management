@@ -19,6 +19,8 @@ return [
     'except' => [
         'telescope*',
         'horizon*',
+        'bersama/departemen-proyek',
+        'daily-task-list',
     ],
 
     /*

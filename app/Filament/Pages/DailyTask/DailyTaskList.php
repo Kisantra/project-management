@@ -6,6 +6,7 @@ use App\Models\DailyTask;
 use App\Models\Project;
 use App\Models\User;
 use App\Models\Client;
+use App\Support\Access\PathPermission;
 use Filament\Pages\Page;
 use Filament\Actions;
 use Filament\Forms;
@@ -19,6 +20,7 @@ class DailyTaskList extends Page
     
     protected static ?string $navigationGroup = 'Tugas Harian';
     
+    protected ?string $heading = '';
     protected static ?string $title = 'Tugas Harian';
     
     
@@ -28,8 +30,9 @@ class DailyTaskList extends Page
 
     public static function shouldRegisterNavigation(): bool
     {
-        // Hidden from the sidebar for now (menu parked); the page itself stays reachable.
-        return false;
+        $user = auth()->user();
+
+        return $user?->hasAnyRole(['admin', 'super-admin']) && PathPermission::allows($user, static::getSlug());
     }
     
     public static function canAccess(): bool
@@ -45,7 +48,7 @@ class DailyTaskList extends Page
     {
         return [
             Actions\Action::make('create_task')
-                ->label('Tambah Tugas Baru')
+                ->label('Tambah tugas')
                 ->icon('heroicon-o-plus')
                 ->color('primary')
                 ->size('lg')

@@ -79,7 +79,7 @@ class TaskGroupingService
             ? $task->task_date 
             : Carbon::parse($task->task_date);
         
-        if ($taskDate->isPast()) {
+        if ($taskDate->isBefore(today()) && $task->status !== 'cancelled') {
             return 'Terlambat';
         }
         

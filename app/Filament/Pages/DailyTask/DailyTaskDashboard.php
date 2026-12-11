@@ -2,13 +2,15 @@
 
 namespace App\Filament\Pages\DailyTask;
 
+use App\Support\Access\PathPermission;
 use Filament\Pages\Page;
 
 class DailyTaskDashboard extends Page
 {
     protected static ?string $navigationGroup = 'Tugas Harian';
     
-    protected static ?string $title = '';
+    protected static ?string $title = 'Dashboard tugas harian';
+    protected ?string $heading = '';
     
     protected static ?string $navigationLabel = 'Dashboard';
 
@@ -19,8 +21,9 @@ class DailyTaskDashboard extends Page
 
     public static function shouldRegisterNavigation(): bool
     {
-        // Hidden from the sidebar for now (menu parked); the page itself stays reachable.
-        return false;
+        $user = auth()->user();
+
+        return $user?->hasAnyRole(['admin', 'super-admin']) && PathPermission::allows($user, static::getSlug());
     }
     
     public static function canAccess(): bool

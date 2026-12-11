@@ -460,6 +460,7 @@ class DailyTaskDetailModal extends Component implements HasForms, HasActions
 
         $this->commentForm->fill();
         $this->task->refresh();
+        $this->dispatch('taskUpdated');
 
         Notification::make()
             ->title('Komentar ditambahkan')

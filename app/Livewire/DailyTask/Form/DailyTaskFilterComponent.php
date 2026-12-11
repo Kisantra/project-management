@@ -6,6 +6,7 @@ use App\Models\Department;
 use App\Models\Project;
 use App\Models\User;
 use Livewire\Component;
+use Livewire\Attributes\On;
 use Filament\Forms;
 use Filament\Forms\Form;
 use Filament\Forms\Concerns\InteractsWithForms;
@@ -19,9 +20,6 @@ class DailyTaskFilterComponent extends Component implements HasForms
     // Filter data
     public ?array $filterData = [];
     
-    // Component state
-    public int $totalTasks = 0;
-
     // Events this component listens to
     protected $listeners = [
         'filtersUpdated' => '$refresh',
@@ -66,7 +64,7 @@ class DailyTaskFilterComponent extends Component implements HasForms
     {
         return $form
             ->schema([
-                Forms\Components\Grid::make(3)
+                Forms\Components\Grid::make(2)
                     ->schema([
                         // Date Range
                         Forms\Components\DatePicker::make('date_start')
@@ -81,17 +79,6 @@ class DailyTaskFilterComponent extends Component implements HasForms
                             ->live()
                             ->columnSpan(1),
 
-                        Forms\Components\Select::make('date_preset')
-                            ->label('Preset Tanggal')
-                            ->options([
-                                '' => 'Pilih preset...',
-                                'this_week' => 'Minggu Ini',
-                                'next_week' => 'Minggu Depan',
-                                'this_month' => 'Bulan Ini',
-                                'overdue' => 'Terlambat',
-                            ])
-                            ->live()
-                            ->columnSpan(1),
                     ]),
 
                 Forms\Components\Grid::make(3)
@@ -121,21 +108,30 @@ class DailyTaskFilterComponent extends Component implements HasForms
                             ->columnSpan(1),
                     ]),
 
-                Forms\Components\Grid::make(2)
+                Forms\Components\Grid::make(3)
                     ->schema([
+                        Forms\Components\Select::make('group_by')
+                            ->label('Kelompokkan menurut')
+                            ->options(['none' => 'Tanpa grup', 'status' => 'Status', 'priority' => 'Prioritas', 'project' => 'Proyek', 'assignee' => 'Penanggung jawab', 'date' => 'Tanggal'])
+                            ->visible(fn () => ($this->filterData['view_mode'] ?? '') === 'list')
+                            ->native(false)->selectablePlaceholder(false)->live(),
+
                         Forms\Components\Select::make('sort_by')
-                            ->label('Urutkan')
+                            ->label('Urutkan menurut')
+                            ->native(false)->selectablePlaceholder(false)
                             ->options([
-                                'task_date' => 'Tanggal Task',
+                                'task_date' => 'Tenggat',
                                 'created_at' => 'Tanggal Dibuat',
-                                'title' => 'Nama Task',
+                                'title' => 'Judul tugas',
+                                'status' => 'Status',
                                 'priority' => 'Prioritas',
                             ])
                             ->live()
                             ->columnSpan(1),
                             
                         Forms\Components\Select::make('sort_direction')
-                            ->label('Arah')
+                            ->label('Arah urutan')
+                            ->native(false)->selectablePlaceholder(false)
                             ->options([
                                 'asc' => 'Naik',
                                 'desc' => 'Turun',
@@ -147,9 +143,13 @@ class DailyTaskFilterComponent extends Component implements HasForms
             ->statePath('filterData');
     }
 
-    /**
-     * NEW: Quick date filter preset handler
-     */
+    public function setAssigneeScope(bool $mine): void
+    {
+        $this->filterData['assignee'] = $mine ? [auth()->id()] : [];
+        $this->filterForm->fill($this->filterData);
+        $this->emitFiltersChanged();
+    }
+
     public function setDateFilter(string $preset): void
     {
         $this->filterData['date_preset'] = $preset;
@@ -306,6 +306,13 @@ class DailyTaskFilterComponent extends Component implements HasForms
         $this->emitFiltersChanged();
     }
 
+    #[On('task-sort-changed')]
+    public function reflectListSort(string $field, string $direction): void
+    {
+        $this->filterData['sort_by'] = $field;
+        $this->filterData['sort_direction'] = $direction;
+    }
+
     /**
      * Emit filter changes to parent component
      */
@@ -331,8 +338,8 @@ class DailyTaskFilterComponent extends Component implements HasForms
             'assignee' => [],
             'department' => [],
             'position' => [],
-            'group_by' => 'status',
-            'view_mode' => 'kanban',
+            'group_by' => $this->filterData['group_by'] ?? 'status',
+            'view_mode' => $this->filterData['view_mode'] ?? 'kanban',
             'sort_by' => 'task_date',
             'sort_direction' => 'desc',
         ];
@@ -573,6 +580,9 @@ class DailyTaskFilterComponent extends Component implements HasForms
             case 'assignee':
                 $this->filterData['assignee'] = [];
                 break;
+            case 'position':
+                $this->filterData['position'] = [];
+                break;
             case 'department':
                 $this->filterData['department'] = [];
                 break;
@@ -580,14 +590,6 @@ class DailyTaskFilterComponent extends Component implements HasForms
         
         $this->filterForm->fill($this->filterData);
         $this->emitFiltersChanged();
-    }
-
-    /**
-     * Update total tasks count from parent
-     */
-    public function updateTotalTasks(int $count): void
-    {
-        $this->totalTasks = $count;
     }
 
     /**
@@ -660,6 +662,8 @@ class DailyTaskFilterComponent extends Component implements HasForms
     {
         return view('livewire.daily-task.form.daily-task-filter-component', [
             'activeFilters' => $this->getActiveFilters(),
+            'statusOptions' => $this->getStatusOptions(),
+            'priorityOptions' => $this->getPriorityOptions(),
         ]);
     }
 }

@@ -1,0 +1,250 @@
+/* The daily worklist has its own board palette inside the Filament shell. */
+@font-face {
+    font-family: 'Manrope Worklist';
+    src: url('/fonts/manrope/manrope-latin.woff2') format('woff2');
+    font-style: normal;
+    font-weight: 200 800;
+    font-display: swap;
+}
+.daily-desk.dt-worklist {
+    font-family: 'Manrope Worklist', Manrope, sans-serif;
+    --dt-ink: #242438;
+    --dt-muted: #5e6175;
+    --dt-line: #dfdfe8;
+    --dt-paper: #fff;
+    --dt-soft: #f6f6f9;
+    --dt-accent: #6540bb;
+    --dt-tint: #f0eafd;
+    --dt-violet: #6540bb; --dt-lilac: #f0eafd;
+    --dt-amber: #854800; --dt-honey: #fff1d4;
+    --dt-blue: #2454ac; --dt-sky: #e7efff;
+    --dt-green: #16684b; --dt-mint: #def5e9;
+    --dt-pink: #9a3264; --dt-blush: #fbe4f0;
+    --dt-danger: #aa3446; --dt-danger-bg: #ffeaeb;
+    --dt-count-bg: #6342c6; --dt-count-ink: #fff;
+    --dt-card-shadow: 0 1px 2px #201d360b;
+}
+.dark .daily-desk.dt-worklist {
+    --dt-ink: #f0eff7;
+    --dt-muted: #b8b8c9;
+    --dt-line: #414151;
+    --dt-paper: #272734;
+    --dt-soft: #1d1d29;
+    --dt-accent: #c5afff; --dt-tint: #38304e;
+    --dt-violet: #cfbaff; --dt-lilac: #3c3057;
+    --dt-amber: #ffd58c; --dt-honey: #483822;
+    --dt-blue: #afcdff; --dt-sky: #273955;
+    --dt-green: #98e4bf; --dt-mint: #203e34;
+    --dt-pink: #f8b1d4; --dt-blush: #4c2e41;
+    --dt-danger: #ffadba; --dt-danger-bg: #492d37;
+    --dt-count-bg: #c0a7ff; --dt-count-ink: #291543;
+    --dt-card-shadow: 0 1px 2px #0002;
+}
+.dt-worklist .dt-dashboard { container: task-desk / inline-size; gap: 1.6rem; }
+.dt-work-heading, .dt-work-title, .dt-work-title p, .dt-viewline, .dt-facets,
+.dt-results-head, .dt-ticket-facts, .dt-facet, .dt-scope, .dt-scope button, .dt-mobile-lanes button {
+    display: flex; align-items: center;
+}
+.dt-work-heading, .dt-viewline { justify-content: space-between; gap: 1rem; }
+.dt-work-title { gap: .9rem; min-width: 0; }
+.dt-work-mark {
+    display: grid; place-items: center; flex: none; width: 3.25rem; height: 3.25rem;
+    border-radius: .85rem; color: var(--dt-accent); background: var(--dt-tint);
+}
+.dt-work-mark svg { width: 1.75rem; height: 1.75rem; }
+.dt-work-title h1 { color: var(--dt-ink); font-size: 2.05rem; font-weight: 780; line-height: 1.15; letter-spacing: -.04em; }
+.dt-work-title p { flex-wrap: wrap; gap: .3rem .55rem; margin-top: .4rem; color: var(--dt-muted); font-size: .8rem; }
+.dt-work-title p span + span::before { content: '·'; margin-right: .55rem; }
+.dt-work-heading .fi-btn { border-radius: .55rem; min-height: 2.6rem; }
+.daily-desk.dt-worklist .dt-work-heading .fi-btn.fi-color-primary, .dt-worklist .dt-primary { background-color: var(--dt-count-bg); color: var(--dt-count-ink); }
+.daily-desk.dt-worklist .dt-work-heading .fi-btn.fi-color-primary:hover, .dt-worklist .dt-primary:hover { background-color: color-mix(in srgb, var(--dt-count-bg) 90%, var(--dt-count-ink)); }
+.daily-desk.dt-worklist .dt-work-heading .fi-btn.fi-color-primary .fi-btn-icon { color: inherit; }
+.dt-worklist .dt-task-list { gap: 0; }
+.dt-command { border-block: 1px solid var(--dt-line); padding-bottom: .9rem; }
+.dt-viewline { flex-wrap: wrap; border-bottom: 1px solid var(--dt-line); }
+.dt-worklist .dt-switch {
+    align-self: stretch; gap: .45rem; padding: 0; border: 0; border-radius: 0; background: transparent;
+}
+.dt-worklist .dt-switch button {
+    position: relative; gap: .43rem; padding: .8rem .65rem; min-height: 3.2rem;
+    border-radius: .3rem; background: transparent; box-shadow: none; font-size: .88rem;
+}
+.dt-worklist .dt-switch button[aria-pressed=true] { color: var(--dt-accent); }
+.dt-worklist .dt-switch button[aria-pressed=true]::after {
+    content: ''; position: absolute; inset: auto .15rem -1px; height: 3px; background: currentColor; border-radius: 3px 3px 0 0;
+}
+.dt-scope { gap: .15rem; padding: .18rem; margin-block: .35rem; border-radius: .65rem; background: var(--dt-soft); }
+.dt-scope button {
+    gap: .38rem; padding: .42rem .65rem; border-radius: .48rem; color: var(--dt-muted);
+    font-size: .78rem; font-weight: 650; white-space: nowrap;
+}
+.dt-scope button svg { width: .95rem; height: .95rem; }
+.dt-scope button[aria-pressed=true] { background: var(--dt-paper); color: var(--dt-ink); box-shadow: 0 1px 3px #24243822; }
+.dt-findline { display: flex; flex-wrap: wrap; gap: .65rem; padding-top: .9rem; }
+.dt-worklist .dt-search { max-width: none; min-height: 2.55rem; background: var(--dt-soft); flex-basis: 12rem; }
+.dt-worklist .dt-search input { font-size: .86rem; }
+.dt-facets { flex-wrap: wrap; gap: .4rem; min-width: 0; }
+.dt-facet {
+    gap: .38rem; min-height: 2.55rem; padding: .4rem .65rem; border: 1px solid var(--dt-line);
+    border-radius: .5rem; color: var(--dt-ink); background: var(--dt-paper); font-size: .8rem; font-weight: 630;
+}
+.dt-facet svg { width: 1rem; height: 1rem; flex: none; color: var(--dt-muted); }
+.dt-facet .dt-down { width: .7rem; height: .7rem; }
+.dt-mobile-filter-toggle { display: none; }
+.dt-facet:hover, .dt-scope button:hover, .dt-lane-add:hover { color: var(--dt-accent); }
+.dt-facet:hover, .dt-lane-add:hover { border-color: var(--dt-accent); }
+.dt-facet:is([data-active],[aria-expanded=true]) { background: var(--dt-tint); color: var(--dt-accent); border-color: color-mix(in srgb,var(--dt-accent) 40%,var(--dt-line)); }
+.dt-worklist .dt-chips { padding-top: .7rem; }
+.dt-worklist .dt-advanced { background: var(--dt-soft); border: 1px solid var(--dt-line); padding: 1rem; border-radius: .7rem; margin-top: .8rem; }
+.dt-menu-options { padding: .3rem; }
+.dt-menu-options button { display: flex; justify-content: space-between; align-items: center; gap: .6rem; text-align: left; width: 100%; padding: .52rem .65rem; min-height: 2.25rem; border-radius: .35rem; font-size: .83rem; }
+.dt-menu-options button:hover, .dt-menu-options button:focus-visible { background: var(--dt-soft); }
+.dt-menu-options button[aria-pressed=true] { color: var(--dt-accent); font-weight: 700; background: var(--dt-tint); }
+.dt-menu-options svg { width: 1rem; height: 1rem; }
+.dt-results-head { gap: .6rem; margin: 1.3rem 0 .85rem; }
+.dt-results-head h2 { font-size: 1.13rem; letter-spacing: -.025em; font-weight: 760; }
+.dt-results-head span { font-size: .76rem; font-weight: 610; color: var(--dt-muted); border-left: 1px solid var(--dt-line); padding-left: .6rem; }
+.dt-worklist [data-status=pending] { --lane-color: var(--dt-amber); --lane-surface: var(--dt-honey); --lane-dot: #e9a21a; }
+.dt-worklist [data-status=in_progress] { --lane-color: var(--dt-blue); --lane-surface: var(--dt-sky); --lane-dot: #4684f1; }
+.dt-worklist [data-status=completed] { --lane-color: var(--dt-green); --lane-surface: var(--dt-mint); --lane-dot: #2ca578; }
+.dt-worklist [data-status=cancelled] { --lane-color: var(--dt-muted); --lane-surface: var(--dt-inset); --lane-dot: #85849a; }
+.dt-worklist .dt-board {
+    grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(.7rem, 1.4cqi, 1.25rem); align-items: stretch;
+}
+.dt-worklist .dt-lane { border: 0; background: var(--dt-soft); border-radius: 1rem; padding: .62rem; }
+.dt-worklist .dt-lane-head { gap: .48rem; padding: .15rem .35rem .7rem; margin: 0; min-height: 2.9rem; }
+.dt-lane-dot { width: .62rem; height: .62rem; flex: none; border-radius: 50%; background: var(--lane-dot); }
+.dt-worklist .dt-lane-head h2 { font-size: .94rem; font-weight: 700; letter-spacing: -.02em; }
+.dt-worklist .dt-count {
+    min-width: 1.3rem; height: 1.3rem; padding: 0 .3rem; border-radius: 2rem;
+    background: var(--dt-count-bg); color: var(--dt-count-ink); font-size: .7rem; font-weight: 740;
+}
+.dt-lane-add {
+    display: grid; place-items: center; margin-left: auto; width: 2rem; height: 2rem;
+    border-radius: .55rem; background: transparent; color: var(--dt-muted);
+}
+.dt-lane-add svg { width: 1.08rem; height: 1.08rem; }
+.dt-lane-add:hover { background: var(--dt-paper); }
+.dt-capacity + .dt-lane-add { margin-left: 0; }
+.dt-worklist .dt-lane-cards { grid-template-columns: minmax(0, 1fr); gap: .63rem; align-content: start; min-height: 5rem; }
+.dt-worklist .dt-lane-form { margin-bottom: .65rem; }
+.dt-worklist .dt-ticket {
+    min-width: 0; grid-template-columns: minmax(0, 1fr); padding: clamp(.8rem, 1.4cqi, 1.15rem);
+    gap: .7rem; border-radius: .9rem; background: var(--dt-paper); box-shadow: var(--dt-card-shadow);
+}
+.dt-worklist .dt-ticket:is(:hover,:focus-within) { border-color: color-mix(in srgb,var(--dt-accent) 35%,var(--dt-line)); }
+.dt-worklist .dt-ticket:focus-within { z-index: 2; }
+.dt-worklist .dt-ticket:has(.fi-dropdown-panel[style*="visibility: visible"]) { z-index: 3; }
+.dt-worklist .dt-ticket-top { gap: .5rem; }
+.dt-ticket-status, .dt-worklist .dt-status:not(select) {
+    display: inline-flex; align-items: center; gap: .38rem; padding: .23rem .55rem; border-radius: .35rem;
+    background: var(--lane-surface); color: var(--lane-color); font-size: .73rem; line-height: 1.4; font-weight: 700;
+}
+.dt-ticket-status::before { content: ''; width: .43rem; height: .43rem; border-radius: 50%; background: currentColor; }
+.dt-worklist .dt-grip { display: grid; place-items: center; width: 1.8rem; height: 1.7rem; border-radius: .4rem; }
+.dt-worklist .dt-grip:hover { background: var(--dt-soft); color: var(--dt-accent); }
+.dt-worklist .dt-grip::before {
+    content: ''; width: 10px; height: 15px;
+    background: radial-gradient(circle, currentColor 1.25px, transparent 1.5px) 0 0 / 5px 5px;
+}
+.dt-ticket-copy { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: .24rem; }
+.dt-worklist .dt-ticket-title { font-size: 1rem; font-weight: 735; line-height: 1.4; letter-spacing: -.025em; }
+.dt-ticket-excerpt, .dt-worklist .dt-ticket-project span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dt-ticket-excerpt { color: var(--dt-muted); font-size: .82rem; line-height: 1.5; }
+.dt-worklist .dt-ticket-project { align-items: center; gap: .4rem; margin-top: .12rem; font-size: .72rem; line-height: 1.5; }
+.dt-worklist .dt-ticket-project svg { margin: 0; }
+.dt-ticket-owners, .dt-ticket-facts { display: flex; align-items: center; justify-content: space-between; gap: .4rem .55rem; flex-wrap: wrap; }
+.dt-ticket-owners > span { color: var(--dt-muted); font-size: .78rem; }
+.dt-worklist .dt-member { gap: 0; min-height: 1.85rem; border-radius: .45rem; padding-inline: .2rem; color: var(--dt-accent); }
+.dt-worklist .dt-member:hover { background: var(--dt-soft); }
+.dt-worklist .dt-member > svg { width: .95rem; height: .95rem; margin-right: .24rem; }
+.dt-worklist .dt-member .dt-owner-arrow { width: .65rem; height: .65rem; margin: 0 0 0 .26rem; }
+.dt-worklist .dt-avatar {
+    position: relative; width: 1.65rem; height: 1.65rem; border: 2px solid var(--dt-paper);
+    font-size: .6rem; font-weight: 800; background: var(--dt-lilac); color: var(--dt-violet);
+}
+.dt-avatar + .dt-avatar { margin-left: -.4rem; }
+.dt-worklist .dt-avatar[data-tone="1"] { color: var(--dt-green); background: var(--dt-mint); }
+.dt-worklist .dt-avatar[data-tone="2"] { color: var(--dt-pink); background: var(--dt-blush); }
+.dt-worklist .dt-avatar[data-tone="3"] { color: var(--dt-blue); background: var(--dt-sky); }
+.dt-worklist .dt-avatar[data-tone="4"] { color: var(--dt-amber); background: var(--dt-honey); }
+.dt-avatar img { position: absolute; inset: 0; border-radius: inherit; }
+.dt-avatar img[hidden] { display: none; }
+.dt-worklist .dt-avatar-extra { color: var(--dt-muted); background: var(--dt-soft); }
+.dt-worklist .dt-priority {
+    width: fit-content; padding: .18rem .55rem; border-radius: 2rem; font-size: .72rem; line-height: 1.5; font-weight: 680;
+}
+.dt-worklist .dt-priority[data-level=low] { color: var(--dt-violet); background: var(--dt-lilac); }
+.dt-worklist .dt-priority[data-level=normal] { color: var(--dt-blue); background: var(--dt-sky); }
+.dt-worklist .dt-priority[data-level=high] { color: var(--dt-amber); background: var(--dt-honey); }
+.dt-worklist .dt-priority[data-level=urgent] { color: var(--dt-danger); background: var(--dt-danger-bg); }
+.dt-ticket-facts .dt-due { font-size: .74rem; }
+.dt-ticket-facts .dt-due[data-late] { color: var(--dt-danger); }
+.dt-worklist .dt-ticket footer { justify-content: start; gap: .35rem .95rem; margin: 0; padding-top: .55rem; }
+.dt-ticket-comments, .dt-subtask-total { display: inline-flex; align-items: center; gap: .35rem; color: var(--dt-muted); font-size: .73rem; line-height: 1.5; }
+.dt-ticket-comments { min-height: 1.5rem; border-radius: .25rem; }
+.dt-ticket-comments:hover { color: var(--dt-accent); }
+.dt-ticket-comments svg, .dt-subtask-total svg { width: .95rem; height: .95rem; flex: none; }
+.dt-worklist .dt-lane-empty { display: grid; place-items: center; min-height: 6rem; border-radius: .7rem; }
+.dt-mobile-lanes { display: none; }
+.dt-worklist .dt-groups { gap: .85rem; }
+.dt-worklist .dt-group { border-radius: .65rem; }
+.dt-worklist .dt-group-heading { background: var(--dt-soft); border-radius: .65rem .65rem 0 0; padding: .85rem; }
+.dt-worklist .dt-group-heading[aria-expanded=false] { border-radius: .65rem; }
+.dt-worklist .dt-row-head { background: var(--dt-paper); font-size: .72rem; font-weight: 670; }
+.dt-worklist .dt-task-row:not(.dt-row-head) { min-height: 3.6rem; }
+.dt-worklist .dt-record-title strong { letter-spacing: -.012em; }
+.dt-worklist .dt-group .dt-add { margin: 0; padding: .7rem .85rem; border-top: 1px solid var(--dt-line); border-radius: 0 0 .65rem .65rem; }
+.dt-initial { width: 1.4rem; height: 1.4rem; flex: none; display: inline-grid; place-items: center; border-radius: 50%; background: var(--dt-tint); color: var(--dt-accent); font-size: .67rem; font-style: normal; font-weight: 750; }
+.dt-worklist .dt-row-project, .dt-worklist .dt-row-members { overflow-wrap: anywhere; }
+.dt-worklist :is(.dt-command,.dt-lane,.dt-group,.dt-mobile-lanes) button:focus-visible { outline: 2px solid var(--dt-accent); outline-offset: 2px; }
+@container task-desk (max-width: 48rem) {
+    .dt-worklist .dt-findline { display: grid; }
+    .dt-worklist .dt-search { width: 100%; }
+    .dt-worklist .dt-board { display: block; }
+    .dt-mobile-lanes { display: flex; gap: .3rem; overflow-x: auto; padding: .15rem .1rem .6rem; }
+    .dt-mobile-lanes button { flex: none; gap: .35rem; font-size: .78rem; font-weight: 650; min-height: 2.5rem; padding: .3rem .55rem; color: var(--dt-muted); border-radius: .48rem; }
+    .dt-mobile-lanes [aria-pressed=true] { background: var(--lane-surface); color: var(--lane-color); }
+    .dt-board .dt-lane:not(.dt-lane-active) { display: none; }
+    .dt-worklist .dt-task-row:not(.dt-row-head) {
+        display: grid; grid-template-columns: 1.35rem minmax(0,1fr) minmax(5rem,.55fr);
+        gap: .35rem .55rem; padding-block: .75rem;
+    }
+    .dt-worklist .dt-row-head { display: flex; flex-wrap: wrap; gap: .6rem; }
+    .dt-worklist .dt-row-head > span { display: none; }
+    .dt-worklist .dt-row-head:not(:has(button)) { display: none; }
+    .dt-task-row .dt-check { grid-row: 1; grid-column: 1; }
+    .dt-task-row .dt-record-title { grid-row: 1; grid-column: 2; }
+    .dt-task-row .dt-status { grid-row: 1; grid-column: 3; justify-self: end; }
+    .dt-task-row .dt-priority { grid-row: 2; grid-column: 2; }
+    .dt-task-row .dt-row-project { grid-row: 2; grid-column: 3; }
+    .dt-task-row .dt-row-members { grid-row: 3; grid-column: 2; }
+    .dt-task-row .dt-due { grid-row: 3; grid-column: 3; }
+}
+@container task-desk (max-width: 32rem) {
+    .dt-work-heading { gap: .5rem; }
+    .dt-work-heading .fi-btn { padding-inline: .65rem; white-space: nowrap; }
+    .dt-work-mark { display: none; }
+    .dt-work-title { gap: .65rem; }
+    .dt-work-title h1 { font-size: 1.65rem; }
+    .dt-work-title p { display: grid; gap: .08rem; font-size: .73rem; }
+    .dt-work-title p span + span::before { content: none; }
+    .dt-viewline { gap: .15rem .65rem; }
+    .dt-scope { gap: .05rem; }
+    .dt-scope button { gap: .2rem; padding: .38rem; min-height: 2rem; font-size: .73rem; }
+    .dt-scope button svg { display: none; }
+    .dt-worklist .dt-switch { gap: .15rem; }
+    .dt-worklist .dt-switch button { gap: .28rem; padding-inline: .25rem; min-height: 2.75rem; font-size: .8rem; }
+    .dt-worklist .dt-switch svg { width: .94rem; height: .94rem; }
+    .dt-worklist .dt-findline { grid-template-columns: minmax(0,1fr) auto; gap: .45rem; }
+    .dt-mobile-filter-toggle { display: flex; }
+    .dt-facets { display: none; grid-column: 1 / -1; grid-template-columns: 1fr 1fr; }
+    .dt-facets-open { display: grid; }
+    .dt-facet { width: 100%; min-height: 2.7rem; }
+    .dt-facet .dt-down { margin-left: auto; }
+    .dt-menu-options button { min-height: 2.7rem; }
+    .dt-worklist .dt-search input { height: 2.7rem; font-size: 1rem; }
+    .dt-worklist .dt-inline-create input { flex: 1 0 100%; max-width: 100%; }
+    .dt-worklist .dt-task-row:not(.dt-row-head) { grid-template-columns: 1.2rem minmax(0,1fr) minmax(4rem,.7fr); }
+    .dt-worklist .dt-row-head { font-size: .68rem; }
+}

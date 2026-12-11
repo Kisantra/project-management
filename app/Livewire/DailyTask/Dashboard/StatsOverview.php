@@ -5,14 +5,14 @@ namespace App\Livewire\DailyTask\Dashboard;
 use Filament\Widgets\StatsOverviewWidget as BaseWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
 use App\Models\DailyTask;
-use App\Models\DailyTaskAssignment;
-use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\On;
 use Illuminate\Support\Carbon;
 
 class StatsOverview extends BaseWidget
 {
+    protected static string $view = 'livewire.daily-task.dashboard.stats-overview';
+    protected static bool $isLazy = false;
     protected static ?int $sort = 2; // Tampil setelah filter
 
     // Filter properties
@@ -30,6 +30,11 @@ class StatsOverview extends BaseWidget
     }
 
     // Event Listeners - Simplify jadi satu event utama
+    #[On('daily-task-metrics-changed')]
+    public function refreshMetrics(): void
+    {
+    }
+
     #[On('filtersUpdated')]
     public function updateFilters(array $filters): void
     {
@@ -44,7 +49,7 @@ class StatsOverview extends BaseWidget
         $this->clearStatsCache();
         
         // Force refresh widget
-        $this->dispatch('$refresh');
+
     }
 
     protected function getStats(): array
@@ -68,7 +73,7 @@ class StatsOverview extends BaseWidget
         }
 
         // Optimized query untuk mendapatkan semua statistik
-        $taskStats = $baseQuery->select([
+        $taskStats = (clone $baseQuery)->select([
             DB::raw('COUNT(*) as total_tasks'),
             DB::raw('SUM(CASE WHEN status = "pending" THEN 1 ELSE 0 END) as pending_tasks'),
             DB::raw('SUM(CASE WHEN status = "in_progress" THEN 1 ELSE 0 END) as in_progress_tasks'),
@@ -80,14 +85,7 @@ class StatsOverview extends BaseWidget
         // Query untuk task yang assigned ke user yang sedang login (dengan filter)
         $myTaskStats = null;
         if (auth()->check()) {
-            $myTaskQuery = DailyTask::inProjectWorkspace(auth()->user())->whereHas('assignments', function($query) {
-                $query->where('user_id', auth()->id());
-            })
-            ->whereBetween('task_date', [
-                $this->fromDate->format('Y-m-d'),
-                $this->toDate->format('Y-m-d')
-            ]);
-
+            $myTaskQuery = (clone $baseQuery)->whereHas('assignments', fn ($query) => $query->where('user_id', auth()->id()));
             $myTaskStats = $myTaskQuery->select([
                 DB::raw('COUNT(*) as my_total_tasks'),
                 DB::raw('SUM(CASE WHEN status = "pending" THEN 1 ELSE 0 END) as my_pending_tasks'),
@@ -101,64 +99,17 @@ class StatsOverview extends BaseWidget
             ? round(($taskStats->completed_tasks / $taskStats->total_tasks) * 100, 1)
             : 0;
 
-        // Generate period description
-        $periodDesc = $this->getPeriodDescription();
+        $overdue = (int) $taskStats->overdue_tasks;
 
         return [
-            // Card 1: Total Task dalam periode
-            Stat::make('Total Task', $taskStats->total_tasks)
-                ->description($periodDesc)
-                ->descriptionIcon('heroicon-m-calendar-days')
-                ->color($taskStats->total_tasks > 0 ? 'primary' : 'gray')
-                ->chart([
-                    $taskStats->completed_tasks,
-                    $taskStats->in_progress_tasks,
-                    $taskStats->pending_tasks,
-                    $taskStats->cancelled_tasks
-                ]),
-
-            // Card 2: Task Saya (Personal) dalam periode
-            Stat::make('Task Saya', $myTaskStats ? $myTaskStats->my_total_tasks : 0)
-                ->description(
-                    $myTaskStats 
-                        ? $myTaskStats->my_pending_tasks . ' pending, ' . $myTaskStats->my_in_progress_tasks . ' dikerjakan'
-                        : 'Tidak ada task dalam periode ini'
-                )
-                ->descriptionIcon('heroicon-m-user')
-                ->color($myTaskStats && $myTaskStats->my_pending_tasks > 5 ? 'warning' : 'success')
-                ->chart($myTaskStats ? [
-                    $myTaskStats->my_completed_tasks,
-                    $myTaskStats->my_in_progress_tasks,
-                    $myTaskStats->my_pending_tasks
-                ] : [0]),
-
-            // Card 3: Task Tertunda (Overdue)
-            Stat::make('Task Tertunda', $taskStats->overdue_tasks)
-                ->description(
-                    $taskStats->overdue_tasks > 0 
-                        ? 'Melewati deadline dalam periode ini' 
-                        : 'Tidak ada task yang tertunda'
-                )
-                ->descriptionIcon($taskStats->overdue_tasks > 0 ? 'heroicon-m-exclamation-triangle' : 'heroicon-m-check-badge')
-                ->color($taskStats->overdue_tasks > 0 ? 'danger' : 'success')
-                ->chart($taskStats->overdue_tasks > 0 ? [
-                    $taskStats->overdue_tasks,
-                    max(1, $taskStats->total_tasks - $taskStats->overdue_tasks)
-                ] : [0, 1]),
-
-            // Card 4: Tingkat Penyelesaian dalam periode
-            Stat::make('Completion Rate', $completionRate . '%')
-                ->description(
-                    $taskStats->completed_tasks . ' dari ' . $taskStats->total_tasks . ' task selesai'
-                )
-                ->descriptionIcon('heroicon-m-chart-bar')
-                ->color($completionRate >= 80 ? 'success' : ($completionRate >= 60 ? 'warning' : 'danger'))
-                ->chart([
-                    $taskStats->completed_tasks,
-                    $taskStats->in_progress_tasks,
-                    $taskStats->pending_tasks,
-                    $taskStats->cancelled_tasks
-                ]),
+            Stat::make('Total tugas', $taskStats->total_tasks)
+                ->icon('heroicon-o-clipboard-document-list')->description($this->getPeriodDescription()),
+            Stat::make('Tugas saya', (int) $myTaskStats?->my_total_tasks)
+                ->icon('heroicon-o-user')->description((int) $myTaskStats?->my_pending_tasks.' menunggu · '.(int) $myTaskStats?->my_in_progress_tasks.' dikerjakan'),
+            Stat::make('Lewat tenggat', $overdue)->icon('heroicon-o-clock')
+                ->color($overdue > 0 ? 'danger' : 'gray')->description('Belum selesai dalam periode ini'),
+            Stat::make('Penyelesaian', $taskStats->total_tasks ? number_format($completionRate, fmod($completionRate, 1) ? 1 : 0, ',', '.').'%' : '—')
+                ->icon('heroicon-o-check-circle')->description((int) $taskStats->completed_tasks.' dari '.$taskStats->total_tasks.' tugas selesai'),
         ];
     }
 

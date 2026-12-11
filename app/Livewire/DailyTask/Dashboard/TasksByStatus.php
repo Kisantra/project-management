@@ -46,6 +46,9 @@ class TasksByStatus extends Component
         $this->fromDate = now()->startOfDay();
         $this->toDate = now()->endOfDay();
         $this->dateRange = 'today';
+        if (! array_key_exists($this->activeTab, $this->perPage)) {
+            $this->activeTab = 'all';
+        }
     }
 
     #[On('filtersUpdated')]
@@ -99,6 +102,9 @@ class TasksByStatus extends Component
     public function changeTab(string $status): void
     {
         $this->isLoading = true;
+        if (! array_key_exists($status, $this->perPage)) {
+            return;
+        }
         $this->activeTab = $status;
         $this->resetPage($status);
         $this->isLoading = false;
@@ -114,6 +120,7 @@ class TasksByStatus extends Component
             
             // Refresh counts
             unset($this->statusCounts);
+            $this->dispatch('daily-task-metrics-changed');
             
             $this->dispatch('task-status-updated', [
                 'taskId' => $taskId,
@@ -213,6 +220,7 @@ class TasksByStatus extends Component
     protected function getTasksQuery(?string $status = null)
     {
         $query = DailyTask::inProjectWorkspace(auth()->user())->with(['assignedUsers', 'project.client', 'subtasks', 'creator'])
+            ->withCount('comments')
             ->latest('task_date')
             ->latest('created_at');
 
@@ -234,7 +242,7 @@ class TasksByStatus extends Component
 
         if ($this->department) {
             $query->whereHas('assignedUsers', function ($q) {
-                $q->where('department', $this->department);
+                $q->where('department_id', $this->department);
             });
         }
 
@@ -291,23 +299,6 @@ class TasksByStatus extends Component
                 'color' => 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300 hover:bg-red-200 dark:hover:bg-red-900/50',
             ],
         ];
-    }
-
-    public function openTaskDetailModal(int $taskId): void
-    {
-        $this->task = DailyTask::inProjectWorkspace(auth()->user())->with([
-            'project.client', 
-            'creator', 
-            'assignedUsers', 
-            'subtasks',
-            'comments.user'
-        ])->find($taskId);
-
-        @dd($this->task);
-        
-        if ($this->task) {
-            $this->dispatch('open-modal', id: 'task-detail-modal');
-        }
     }
 
     public function render()

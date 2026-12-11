@@ -11,6 +11,8 @@ class TaskFilterService
     public function apply(Builder $query, array $filters): Builder
     {
         return $query
+            ->when($filters['hide_completed'] ?? false, fn ($q) => $q->where('status', '!=', 'completed'))
+            ->when(($filters['work_period'] ?? 'all') !== 'all', fn ($q) => $this->applyWorkPeriod($q, $filters['work_period']))
             ->when(($filters['date_preset'] ?? null) === 'overdue', fn ($q) => $q->whereNotIn('status', ['completed', 'cancelled']))
             ->when($filters['search'] ?? null, fn($q, $search) => 
                 $this->applySearch($q, $search)
@@ -42,6 +44,25 @@ class TaskFilterService
             ->when(!empty($filters['position']), fn($q) => 
                 $this->applyPositionFilter($q, $filters['position'])
             );
+    }
+
+    private function applyWorkPeriod(Builder $query, string $period): Builder
+    {
+        $today = today()->toImmutable();
+        $range = match ($period) {
+            'today' => [$today, $today],
+            'this_week' => [$today->startOfWeek(Carbon::MONDAY), $today->endOfWeek(Carbon::SUNDAY)],
+            'this_month' => [$today->startOfMonth(), $today->endOfMonth()],
+            default => null,
+        };
+        if ($range === null) {
+            return $query;
+        }
+
+        [$from, $through] = $range;
+
+        return $query->where('task_date', '>=', $from->toDateString())
+            ->whereRaw('COALESCE(start_task_date, task_date) <= ?', [$through->toDateString()]);
     }
 
     private function applySearch(Builder $query, string $search): Builder

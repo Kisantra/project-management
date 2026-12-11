@@ -41,7 +41,9 @@ class DailyTaskFilterComponent extends Component implements HasForms
             'date' => null,
             'date_start' => null,
             'date_end' => null,
-            'date_preset' => '', // New: for quick date filters
+            'date_preset' => '',
+            'work_period' => 'all',
+            'hide_completed' => false,
             'status' => [],
             'priority' => [],
             'project' => [],
@@ -150,6 +152,21 @@ class DailyTaskFilterComponent extends Component implements HasForms
         $this->emitFiltersChanged();
     }
 
+    public function updatedFilterDataWorkPeriod(): void
+    {
+        $this->emitFiltersChanged();
+    }
+
+    public function toggleHideCompleted(): void
+    {
+        $hide = !($this->filterData['hide_completed'] ?? false);
+        $this->filterData['hide_completed'] = $hide;
+        if ($hide) {
+            $this->filterData['status'] = array_values(array_diff($this->filterData['status'] ?? [], ['completed']));
+        }
+        $this->emitFiltersChanged();
+    }
+
     public function setDateFilter(string $preset): void
     {
         $this->filterData['date_preset'] = $preset;
@@ -214,6 +231,9 @@ class DailyTaskFilterComponent extends Component implements HasForms
         } else {
             // Add if doesn't exist
             $this->filterData[$filterType][] = $value;
+            if ($filterType === 'status' && $value === 'completed') {
+                $this->filterData['hide_completed'] = false;
+            }
         }
         
         $this->filterForm->fill($this->filterData);
@@ -332,6 +352,8 @@ class DailyTaskFilterComponent extends Component implements HasForms
             'date_start' => null,
             'date_end' => null,
             'date_preset' => '',
+            'work_period' => 'all',
+            'hide_completed' => false,
             'status' => [],
             'priority' => [],
             'project' => [],
@@ -361,6 +383,8 @@ class DailyTaskFilterComponent extends Component implements HasForms
             'date_start' => $data['date_start'] ?? null,
             'date_end' => $data['date_end'] ?? null,
             'date_preset' => $data['date_preset'] ?? '',
+            'work_period' => $data['work_period'] ?? 'all',
+            'hide_completed' => (bool) ($data['hide_completed'] ?? false),
             'status' => is_array($data['status'] ?? null) ? array_values(array_filter($data['status'])) : [],
             'priority' => is_array($data['priority'] ?? null) ? array_values(array_filter($data['priority'])) : [],
             'project' => is_array($data['project'] ?? null) ? array_values(array_filter($data['project'])) : [],

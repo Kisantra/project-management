@@ -78,7 +78,6 @@ class DailyTaskListComponent extends Component
     ];
 
     public array $creatingInColumn = [];
-    public bool $showCompletedTasks = true;
     public int $maxCardsPerColumn = 50;
 
     // Incremented every time we switch TO kanban — forces a full child re-mount
@@ -765,14 +764,6 @@ class DailyTaskListComponent extends Component
     {
         unset($this->creatingInColumn[$status]);
         unset($this->newTaskData[$status]);
-    }
-
-    /**
-     * Toggle show completed tasks
-     */
-    public function toggleCompletedTasks(): void
-    {
-        $this->showCompletedTasks = !$this->showCompletedTasks;
     }
 
     /**

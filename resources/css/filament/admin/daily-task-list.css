@@ -41,17 +41,12 @@
     --dt-card-shadow: 0 1px 2px #0002;
 }
 .dt-worklist .dt-dashboard { container: task-desk / inline-size; gap: 1.6rem; }
-.dt-work-heading, .dt-work-title, .dt-work-title p, .dt-viewline, .dt-facets,
+.dt-work-heading, .dt-work-title p, .dt-viewline, .dt-facets,
 .dt-results-head, .dt-ticket-facts, .dt-facet, .dt-scope, .dt-scope button, .dt-mobile-lanes button {
     display: flex; align-items: center;
 }
 .dt-work-heading, .dt-viewline { justify-content: space-between; gap: 1rem; }
-.dt-work-title { gap: .9rem; min-width: 0; }
-.dt-work-mark {
-    display: grid; place-items: center; flex: none; width: 3.25rem; height: 3.25rem;
-    border-radius: .85rem; color: var(--dt-accent); background: var(--dt-tint);
-}
-.dt-work-mark svg { width: 1.75rem; height: 1.75rem; }
+.dt-work-title { min-width: 0; }
 .dt-work-title h1 { color: var(--dt-ink); font-size: 2.05rem; font-weight: 780; line-height: 1.15; letter-spacing: -.04em; }
 .dt-work-title p { flex-wrap: wrap; gap: .3rem .55rem; margin-top: .4rem; color: var(--dt-muted); font-size: .8rem; }
 .dt-work-title p span + span::before { content: '·'; margin-right: .55rem; }
@@ -91,6 +86,19 @@
 .dt-facet svg { width: 1rem; height: 1rem; flex: none; color: var(--dt-muted); }
 .dt-facet .dt-down { width: .7rem; height: .7rem; }
 .dt-mobile-filter-toggle { display: none; }
+.dt-period-line, .dt-work-period, .dt-period-options, .dt-hide-completed { display: flex; align-items: center; }
+.dt-period-line { flex-wrap: wrap; justify-content: space-between; gap: .35rem 1rem; margin-top: .65rem; }
+.dt-work-period { flex-wrap: wrap; gap: .2rem .65rem; }
+#dt-work-period-label { color: var(--dt-muted); font-size: .8rem; font-weight: 650; }
+.dt-period-options { flex-wrap: wrap; gap: .12rem; }
+.dt-period-options button, .dt-hide-completed { min-height: 2.15rem; border-radius: .45rem; color: var(--dt-muted); font-size: .8rem; font-weight: 630; }
+.dt-period-options button { padding: .3rem .62rem; }
+.dt-period-options button:hover, .dt-hide-completed:hover { background: var(--dt-soft); color: var(--dt-ink); }
+.dt-period-options [aria-pressed=true] { background: var(--dt-tint); color: var(--dt-accent); }
+.dt-hide-completed { gap: .5rem; padding-inline: .35rem; }
+.dt-toggle-track { display: inline-flex; align-items: center; padding: 2px; width: 2rem; height: 1.15rem; border-radius: 1rem; background: var(--dt-muted); }
+.dt-toggle-track::before { content: ''; width: .9rem; height: .9rem; border-radius: 50%; background: var(--dt-paper); }
+.dt-hide-completed[aria-checked=true] .dt-toggle-track { justify-content: flex-end; background: var(--dt-accent); }
 .dt-facet:hover, .dt-scope button:hover, .dt-lane-add:hover { color: var(--dt-accent); }
 .dt-facet:hover, .dt-lane-add:hover { border-color: var(--dt-accent); }
 .dt-facet:is([data-active],[aria-expanded=true]) { background: var(--dt-tint); color: var(--dt-accent); border-color: color-mix(in srgb,var(--dt-accent) 40%,var(--dt-line)); }
@@ -224,8 +232,9 @@
 @container task-desk (max-width: 32rem) {
     .dt-work-heading { gap: .5rem; }
     .dt-work-heading .fi-btn { padding-inline: .65rem; white-space: nowrap; }
-    .dt-work-mark { display: none; }
-    .dt-work-title { gap: .65rem; }
+    .dt-period-line { align-items: flex-start; flex-direction: column; }
+    .dt-period-options button { padding-inline: .25rem; font-size: .77rem; }
+    .dt-period-options button, .dt-hide-completed { min-height: 2.5rem; }
     .dt-work-title h1 { font-size: 1.65rem; }
     .dt-work-title p { display: grid; gap: .08rem; font-size: .73rem; }
     .dt-work-title p span + span::before { content: none; }

@@ -30,9 +30,7 @@ class DailyTaskList extends Page
 
     public static function shouldRegisterNavigation(): bool
     {
-        $user = auth()->user();
-
-        return $user?->hasAnyRole(['admin', 'super-admin']) && PathPermission::allows($user, static::getSlug());
+        return PathPermission::allows(auth()->user(), static::getSlug());
     }
     
     public static function canAccess(): bool

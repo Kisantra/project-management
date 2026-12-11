@@ -63,11 +63,15 @@
                             <x-heroicon-m-chevron-down class="chevron" aria-hidden="true"/>
                         </button>
                     </div>
-                    <div class="roster-meta"><h2>Daftar proyek</h2><span id="visible-count">{{ $total }} proyek</span></div>
+                    <div class="roster-meta">
+                        <div class="roster-heading"><h2>Daftar proyek</h2><span id="visible-count">{{ $total }} proyek</span></div>
+                        <label class="select-results"><input id="select-results" type="checkbox" disabled>Pilih semua hasil</label>
+                    </div>
                     @foreach($groups as $id => $projects)
                         @php($sopName = $projects->first()->sop_name ?? 'Tanpa SOP')
                         <section data-group="sop-{{ $id }}" data-sop="{{ $sopName }}" aria-labelledby="title-{{ $id }}">
                             <header class="group-title">
+                                <label class="check-target"><input type="checkbox" data-select-group disabled><span class="sr">Pilih semua hasil dalam {{ $sopName }}</span></label>
                                 <x-heroicon-o-folder-open aria-hidden="true"/>
                                 <h3 id="title-{{ $id }}">{{ $sopName }}</h3><span><b data-count>{{ $projects->count() }}</b> proyek</span>
                             </header>
@@ -75,7 +79,10 @@
                             @foreach($projects as $project)
                                 @php($department = $departments[$project->department_id] ?? 'Tanpa departemen')
                                 <article class="ledger-grid" data-project="{{ $project->id }}" data-original="{{ $project->department_id }}">
-                                    <div class="ident"><h4>{{ $project->name }}</h4><p>{{ $project->client_name }}</p></div>
+                                    <div class="ident">
+                                        <label class="check-target"><input type="checkbox" data-select-row disabled><span class="sr">Pilih {{ $project->name }}, {{ $project->client_name }}</span></label>
+                                        <div><h4>{{ $project->name }}</h4><p>{{ $project->client_name }}</p></div>
+                                    </div>
                                     <div class="original"><span class="mobile-label">Saat ini</span><span data-current>{{ $department }}</span></div>
                                     <div class="edit">
                                         <button type="button" class="picker" value="{{ $project->department_id }}" data-picker
@@ -102,13 +109,27 @@
         @endif
     </main>
     @if($total)
-        <footer class="action-bar"><div class="frame action-inner">
+        <footer class="action-bar">
+            <div id="bulk-bar" hidden>
+                <div class="frame bulk-inner">
+                    <div class="bulk-selection">
+                        <span class="bulk-icon" aria-hidden="true"><x-heroicon-o-rectangle-stack /></span>
+                        <div role="status"><strong id="selection-count"></strong><small id="selection-hidden" hidden></small></div>
+                        <button type="button" id="clear-selection" aria-label="Kosongkan pilihan proyek" title="Kosongkan pilihan proyek"><x-heroicon-m-x-mark aria-hidden="true"/></button>
+                    </div>
+                    <button type="button" id="bulk-department" class="picker bulk-picker" data-picker
+                        aria-haspopup="dialog" aria-controls="department-menu" aria-expanded="false" disabled>
+                        <x-heroicon-o-pencil-square aria-hidden="true"/>Ubah departemen<x-heroicon-m-chevron-down class="chevron" aria-hidden="true"/>
+                    </button>
+                </div>
+            </div>
+            <div class="frame action-inner">
             <div class="action-status" role="status" aria-live="polite">
                 <span class="status-icon" aria-hidden="true"><x-heroicon-o-check-circle class="ready-icon"/><x-heroicon-o-pencil-square class="draft-icon"/><x-heroicon-o-exclamation-circle class="error-icon"/></span>
                 <div><strong id="pending">Belum ada perubahan</strong><span id="result">Perubahan disimpan setelah kamu klik Apply.</span></div>
             </div>
             <div class="actions">
-                <button type="button" id="reset" disabled>Batalkan pilihan</button>
+                <button type="button" id="reset" disabled>Batalkan perubahan</button>
                 <button type="button" id="apply" disabled><x-heroicon-m-check aria-hidden="true"/><span>Apply</span></button>
             </div>
         </div></footer>

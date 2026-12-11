@@ -11,6 +11,7 @@ class TaskFilterService
     public function apply(Builder $query, array $filters): Builder
     {
         return $query
+            ->when(($filters['date_preset'] ?? null) === 'overdue', fn ($q) => $q->whereNotIn('status', ['completed', 'cancelled']))
             ->when($filters['search'] ?? null, fn($q, $search) => 
                 $this->applySearch($q, $search)
             )
@@ -47,7 +48,8 @@ class TaskFilterService
     {
         return $query->where(function ($q) use ($search) {
             $q->where('title', 'like', "%{$search}%")
-              ->orWhere('description', 'like', "%{$search}%");
+              ->orWhere('description', 'like', "%{$search}%")
+              ->orWhereHas('project', fn ($project) => $project->where('name', 'like', "%{$search}%"));
         });
     }
 
@@ -55,7 +57,7 @@ class TaskFilterService
     {
         try {
             $carbonDate = $date instanceof Carbon ? $date : Carbon::parse($date);
-            return $query->whereDate('start_task_date', $carbonDate->format('Y-m-d'));
+            return $query->whereDate('task_date', $carbonDate->format('Y-m-d'));
         } catch (\Exception $e) {
             return $query;
         }
@@ -65,7 +67,7 @@ class TaskFilterService
     {
         try {
             $carbonDate = $date instanceof Carbon ? $date : Carbon::parse($date);
-            return $query->whereDate('start_task_date', '>=', $carbonDate->format('Y-m-d'));
+            return $query->whereDate('task_date', '>=', $carbonDate->format('Y-m-d'));
         } catch (\Exception $e) {
             return $query;
         }
@@ -75,7 +77,7 @@ class TaskFilterService
     {
         try {
             $carbonDate = $date instanceof Carbon ? $date : Carbon::parse($date);
-            return $query->whereDate('start_task_date', '<=', $carbonDate->format('Y-m-d'));
+            return $query->whereDate('task_date', '<=', $carbonDate->format('Y-m-d'));
         } catch (\Exception $e) {
             return $query;
         }

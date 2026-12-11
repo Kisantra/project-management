@@ -1,50 +1,6 @@
 {{-- Daily Task Detail Modal — Tailwind Edition --}}
 <div>
     <style>
-        /* ── Keyframes only (cannot be expressed in Tailwind) ── */
-        @import url('https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,300&display=swap');
-
-        @keyframes dt-slide-in {
-            from { opacity: 0; transform: translateX(14px); }
-            to   { opacity: 1; transform: translateX(0); }
-        }
-        @keyframes dt-fade-up {
-            from { opacity: 0; transform: translateY(7px); }
-            to   { opacity: 1; transform: translateY(0); }
-        }
-        @keyframes dt-bar-fill {
-            from { width: 0%; }
-            to   { width: var(--pct, 0%); }
-        }
-        @keyframes dt-ping-soft {
-            0%, 100% { transform: scale(1);   opacity: .9; }
-            50%       { transform: scale(1.3); opacity: .3; }
-        }
-        .dt-slide-in  { animation: dt-slide-in  .36s cubic-bezier(.22,1,.36,1) both; }
-        .dt-fade-up   { animation: dt-fade-up   .30s cubic-bezier(.22,1,.36,1) both; }
-        .dt-ping-soft { animation: dt-ping-soft  2s  ease-in-out infinite; }
-        .dt-bar-fill  {
-            animation: dt-bar-fill .6s cubic-bezier(.22,1,.36,1) both;
-            animation-delay: .08s;
-            width: var(--pct, 0%);
-        }
-
-        /* ── Syne display font for title ── */
-        .dt-title {
-            font-family: 'Syne', system-ui, sans-serif;
-            font-weight: 700;
-            letter-spacing: -0.02em;
-        }
-
-        /* ── Staggered fade-up delays for list items ── */
-        .dt-stagger > *:nth-child(1)  { animation-delay: 0ms;   }
-        .dt-stagger > *:nth-child(2)  { animation-delay: 40ms;  }
-        .dt-stagger > *:nth-child(3)  { animation-delay: 80ms;  }
-        .dt-stagger > *:nth-child(4)  { animation-delay: 120ms; }
-        .dt-stagger > *:nth-child(5)  { animation-delay: 160ms; }
-        .dt-stagger > *:nth-child(6)  { animation-delay: 200ms; }
-        .dt-stagger > *:nth-child(n+7){ animation-delay: 220ms; }
-
         /* ── Scrollbar ── */
         .dt-scroll::-webkit-scrollbar       { width: 4px; }
         .dt-scroll::-webkit-scrollbar-track { background: transparent; }
@@ -59,23 +15,23 @@
             z-index: 100;
         }
         /* ── Subtask hover reveal ── */
-        .dt-sub-row:hover .dt-sub-actions { opacity: 1; }
+        .dt-sub-row:is(:hover, :focus-within) .dt-sub-actions { opacity: 1; }
         .dt-sub-actions { opacity: 0; transition: opacity .15s; }
 
         /* ── Description card hover reveal ── */
-        .dt-desc-card:hover .dt-desc-edit { opacity: 1; }
+        .dt-desc-card:is(:hover, :focus-within) .dt-desc-edit { opacity: 1; }
         .dt-desc-edit { opacity: 0; transition: opacity .15s; }
 
         /* ── Title edit icon reveal ── */
-        .dt-title-group:hover .dt-title-edit { opacity: 1; }
+        .dt-title-group:is(:hover, :focus-within) .dt-title-edit { opacity: 1; }
         .dt-title-edit { opacity: 0; transition: opacity .15s; }
 
         /* ── Comment form avatar ── */
         .dt-comment-sender-ava {
-            background: linear-gradient(135deg, #0e7490 0%, #0891b2 100%);
+            background: #10657f;
         }
         .dark .dt-comment-sender-ava {
-            background: linear-gradient(135deg, #22d3ee 0%, #0891b2 100%);
+            background: #10657f;
         }
 
         /* ── Avatar stack ── */
@@ -95,18 +51,18 @@
 
         /* ── Progress bar gradient ── */
         .dt-progress-fill {
-            background: linear-gradient(90deg, #0e7490 0%, #67e8f9 100%);
+            background: #157a9c;
         }
         .dark .dt-progress-fill {
-            background: linear-gradient(90deg, #22d3ee 0%, #67e8f9 100%);
+            background: #6bc6e1;
         }
 
         /* ── Avatar gradient (assignees) ── */
         .dt-member-ava {
-            background: linear-gradient(135deg, #0e7490 0%, #0891b2 100%);
+            background: #10657f;
         }
         .dark .dt-member-ava {
-            background: linear-gradient(135deg, #22d3ee 0%, #0891b2 100%);
+            background: #10657f;
         }
 
         /*
@@ -123,12 +79,15 @@
         .fi-modal-window:has(.dt-slide-in) .fi-modal-content {
             padding: 0;
         }
+        .dt-title { font: inherit; font-weight: 750; }
+        .dt-bar-fill { width: var(--pct, 0%); }
+        @media (hover: none) { .dt-desc-edit, .dt-title-edit, .dt-sub-actions { opacity: 1; } }
     </style>
 
     <x-filament::modal id="task-detail-modal" width="2xl" slide-over>
         @if($task)
                 {{-- Shell: flat white / flat dark, no gradient --}}
-                <div class="dt-slide-in flex flex-col min-h-full bg-white dark:bg-[#111110] text-gray-900 dark:text-[#f5f4f0]" style="font-family:'DM Sans',system-ui,sans-serif">
+                <div class="dt-slide-in flex flex-col min-h-full bg-white dark:bg-[#111110] text-gray-900 dark:text-[#f5f4f0]" >
 
                     {{-- ─── Header ─── --}}
                     <div class="sticky top-0 z-20 flex items-center justify-between px-6 py-4 bg-white dark:bg-[#111110] border-b border-black/[.08] dark:border-white/[.07]">

@@ -1,6 +1,8 @@
 <?php
 
 use App\Filament\Pages\ProjectDetails;
+use App\Http\Controllers\DepartmentChecklistController;
+use App\Http\Controllers\ProjectDepartmentController;
 use App\Http\Controllers\WorkingPaperFileController;
 use App\Http\Controllers\WorkingPaperExportController;
 use App\Http\Controllers\WorkingPaperPdfController;
@@ -21,6 +23,19 @@ use Illuminate\Support\Facades\Route;
 Route::get('/welcome', function () {
     return view('welcome');
 });
+
+Route::prefix('bersama/departemen-proyek')->middleware('signed')
+    ->controller(ProjectDepartmentController::class)->group(function () {
+        Route::get('/', 'show')->name('project-departments.show');
+        Route::patch('/', 'apply')->middleware('throttle:30,1')->name('project-departments.apply');
+    });
+
+Route::prefix('bersama/checklist-departemen/{token}')->where(['token' => '[a-f0-9]{48}'])
+    ->name('shared-checklist.')->controller(DepartmentChecklistController::class)->group(function () {
+        Route::get('/', 'show')->name('show');
+        Route::patch('/proyek/{project}', 'update')->whereNumber('project')->middleware('throttle:120,1')->name('update');
+        Route::get('/ekspor', 'export')->middleware('throttle:20,1')->name('export');
+    });
 
 Route::middleware(Authenticate::class)->group(function () {
     Route::get('/workspace/foto/{photo}', \App\Http\Controllers\WorkspaceAvatarController::class)

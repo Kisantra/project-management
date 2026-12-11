@@ -133,6 +133,8 @@ class DailyTaskListComponent extends Component
         // Force child re-mount by bumping the key whenever we switch back to kanban
         if ($previousMode !== 'kanban' && $newMode === 'kanban') {
             $this->kanbanMountKey++;
+        } elseif ($previousMode === 'kanban' && $newMode === 'kanban') {
+            $this->dispatch('filtersUpdated', filters: $this->currentFilters)->to(KanbanBoardComponent::class);
         }
 
         $this->resetPage();
@@ -454,6 +456,8 @@ class DailyTaskListComponent extends Component
         }
 
         $this->resetPage();
+        $this->dispatch('task-sort-changed', field: $field, direction: $this->currentFilters['sort_direction'])
+            ->to(\App\Livewire\DailyTask\Form\DailyTaskFilterComponent::class);
     }
 
     /**
@@ -594,7 +598,7 @@ class DailyTaskListComponent extends Component
     /**
      * Cancel new task creation - DON'T reset pagination
      */
-    public function cancelNewTask(string $groupKey = null): void
+    public function cancelNewTask(?string $groupKey = null): void
     {
         if ($groupKey) {
             unset($this->creatingNewTasks[$groupKey]);
@@ -621,7 +625,7 @@ class DailyTaskListComponent extends Component
      */
     public function getGroupKey(string $groupType, string $groupValue): string
     {
-        return $groupType . '_' . str_replace([' ', '+'], ['_', '_plus_'], $groupValue);
+        return $groupType.'_'.md5($groupValue);
     }
 
     /**
@@ -846,18 +850,16 @@ class DailyTaskListComponent extends Component
         $groupBy = $this->getCurrentGroupBy();
         $totalTasks = $this->getTotalTasksCount();
 
-        $this->dispatch('updateTotalTasks', count: $totalTasks);
+
 
         return view('livewire.daily-task.components.daily-task-list-component', [
-            'groupedTasks' => $this->groupedTasks,
+            'groupedTasks' => $viewMode === 'list' && $groupBy !== 'none' ? $this->groupedTasks : collect(),
             'paginatedTasks' => $viewMode === 'list' && $groupBy === 'none' ? $this->getTasks() : null,
             'totalTasks' => $totalTasks,
             'viewMode' => $viewMode,
             'groupBy' => $groupBy,
             'sortBy' => $this->getCurrentSortBy(),
             'sortDirection' => $this->getCurrentSortDirection(),
-            'kanbanTasks' => $viewMode === 'kanban' ? $this->kanbanTasks : collect(),
-            'kanbanColumns' => $this->kanbanColumns,
         ]);
     }
 }

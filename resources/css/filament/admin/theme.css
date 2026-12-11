@@ -6,6 +6,8 @@
 @import './client-detail.css';
 @import './home-dashboard.css';
 @import './calendar.css';
+@import './daily-tasks.css';
+@import './daily-task-list.css';
 @import './pwa-install.css';
 @import './workflow-editor.css';
 @import './sop-legal-documents.css';

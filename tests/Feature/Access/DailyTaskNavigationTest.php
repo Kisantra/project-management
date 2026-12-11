@@ -16,7 +16,9 @@ class DailyTaskNavigationTest extends AccessTestCase
             'super-admin' => ['super-admin', false, [], true, true],
             'dashboard hidden by workspace' => ['admin', true, ['daily-task-dashboard'], false, true],
             'admin without permissions' => ['admin', false, [], false, false],
-            'staff with both permissions' => ['staff', true, [], false, false],
+            'staff with both permissions' => ['staff', true, [], false, true],
+            'staff without permissions' => ['staff', false, [], false, false],
+            'staff list hidden by workspace' => ['staff', true, ['daily-task-list'], false, false],
         ];
     }
 

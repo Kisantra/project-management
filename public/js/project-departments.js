@@ -11,6 +11,12 @@
     const sections = Array.from(document.querySelectorAll('[data-group]'));
     const scopes = Array.from(document.querySelectorAll('[data-scope]'));
     const sopToggle = document.querySelector('#sop-toggle');
+    const selectResults = document.querySelector('#select-results');
+    const bulkBar = document.querySelector('#bulk-bar');
+    const bulkDepartment = document.querySelector('#bulk-department');
+    const clearSelection = document.querySelector('#clear-selection');
+    const selected = new Set();
+    const visibleGroups = new Map();
     const drafts = new Set();
     let scope = 'all';
     let saving = false;
@@ -23,12 +29,12 @@
     let opener = null;
     let highlighted = null;
 
-    function showStatus(message = '', problem = false) {
+    function showStatus(message = '', state = 'idle') {
         status.classList.toggle('has-drafts', drafts.size > 0);
-        status.classList.toggle('problem', problem);
+        status.classList.toggle('problem', state === 'error');
         document.querySelector('#pending').textContent = drafts.size
             ? `${drafts.size} perubahan belum diterapkan`
-            : message ? 'Perubahan tersimpan' : 'Belum ada perubahan';
+            : state === 'saved' ? 'Perubahan tersimpan' : 'Belum ada perubahan';
         result.textContent = message || 'Perubahan disimpan setelah kamu klik Apply.';
         apply.querySelector('span').textContent = saving ? 'Menyimpan…' : 'Apply';
         apply.disabled = reset.disabled = saving || drafts.size === 0;
@@ -47,21 +53,56 @@
         row.querySelector('[data-draft]').hidden = !changed;
     }
 
+    function selectRow(row, checked) {
+        if (checked) selected.add(row);
+        else selected.delete(row);
+        row.querySelector('[data-select-row]').checked = checked;
+        row.classList.toggle('is-selected', checked);
+    }
+
+    function syncCheckbox(input, count, total) {
+        input.checked = total > 0 && count === total;
+        input.indeterminate = count > 0 && count < total;
+        input.disabled = saving || total === 0;
+    }
+
+    function updateSelection() {
+        let visible = 0;
+        let selectedVisible = 0;
+        for (const [section, matches] of visibleGroups) {
+            const count = matches.reduce((sum, row) => sum + Number(selected.has(row)), 0);
+            syncCheckbox(section.querySelector('[data-select-group]'), count, matches.length);
+            visible += matches.length;
+            selectedVisible += count;
+        }
+        syncCheckbox(selectResults, selectedVisible, visible);
+        bulkBar.hidden = selected.size === 0;
+        bulkDepartment.disabled = saving || selected.size === 0;
+        clearSelection.disabled = saving;
+        document.querySelector('#selection-count').textContent = `${selected.size} proyek dipilih`;
+        const hidden = selected.size - selectedVisible;
+        const note = document.querySelector('#selection-hidden');
+        note.hidden = hidden === 0;
+        note.textContent = hidden ? `${hidden} di luar hasil filter` : '';
+    }
+
     function filterRows() {
         const query = search.value.trim().toLocaleLowerCase('id-ID');
         let visible = 0;
         let matching = 0;
         const counts = new Map();
         for (const section of sections) {
-            let count = 0;
+            const matches = [];
             for (const row of section.querySelectorAll('[data-project]')) {
                 row.hidden = !row.dataset.search.includes(query)
                     || (filter.value !== 'all' && row.dataset.original !== filter.value);
-                if (!row.hidden) count++;
+                if (!row.hidden) matches.push(row);
             }
+            const count = matches.length;
             counts.set(section.dataset.group, count);
             matching += count;
             section.hidden = count === 0 || (scope !== 'all' && section.dataset.group !== scope);
+            visibleGroups.set(section, section.hidden ? [] : matches);
             if (!section.hidden) visible += count;
             section.querySelector('[data-count]').textContent = count;
         }
@@ -71,6 +112,7 @@
         }
         document.querySelector('#visible-count').textContent = `${visible} proyek`;
         document.querySelector('#empty').hidden = visible !== 0;
+        updateSelection();
     }
 
     function selectScope(button) {
@@ -152,7 +194,13 @@
         closeMenu();
         opener = button;
         button.setAttribute('aria-expanded', 'true');
-        document.querySelector('#menu-title').textContent = button === filter ? 'Filter departemen saat ini' : 'Pilih departemen';
+        let title = button === filter ? 'Filter departemen saat ini' : 'Pilih departemen';
+        if (button === bulkDepartment) {
+            const values = new Set(Array.from(selected, row => row.querySelector('[data-picker]').value));
+            button.value = values.size === 1 ? values.values().next().value : 'mixed';
+            title = `Departemen untuk ${selected.size} proyek`;
+        }
+        document.querySelector('#menu-title').textContent = title;
         menu.hidden = false;
         menuSearch.value = '';
         filterOptions();
@@ -166,8 +214,21 @@
     function choose(option) {
         if (!opener || !option || option.hidden) return;
         const button = opener;
-        setValue(button, option.dataset.value);
+        const value = option.dataset.value;
         closeMenu(true);
+        if (button === bulkDepartment) {
+            let changed = 0;
+            for (const row of selected) {
+                const picker = row.querySelector('[data-picker]');
+                if (picker.value === value) continue;
+                setValue(picker, value);
+                markDraft(row);
+                changed++;
+            }
+            showStatus(changed ? '' : 'Departemen pilihan untuk semua proyek yang dipilih sudah sesuai.');
+            return;
+        }
+        setValue(button, value);
         if (button === filter) return filterRows();
         markDraft(button.closest('[data-project]'));
         showStatus();
@@ -221,11 +282,30 @@
     }, { passive: true });
 
     for (const row of rows) {
+        row.querySelector('[data-select-row]').disabled = false;
         row.dataset.search = [
             row.querySelector('h4').textContent, row.querySelector('.ident p').textContent,
             row.closest('section').dataset.sop,
         ].join(' ').toLocaleLowerCase('id-ID');
     }
+    document.querySelector('#roster').addEventListener('change', ({ target }) => {
+        if (saving) return;
+        if (target.matches('[data-select-row]')) {
+            selectRow(target.closest('[data-project]'), target.checked);
+        } else if (target.matches('[data-select-group]')) {
+            for (const row of visibleGroups.get(target.closest('[data-group]'))) selectRow(row, target.checked);
+        } else if (target === selectResults) {
+            for (const matches of visibleGroups.values()) {
+                for (const row of matches) selectRow(row, target.checked);
+            }
+        } else return;
+        updateSelection();
+    });
+    clearSelection.addEventListener('click', () => {
+        for (const row of selected) selectRow(row, false);
+        updateSelection();
+        (selectResults.disabled ? search : selectResults).focus();
+    });
     search.addEventListener('input', filterRows);
     scopes.forEach(button => button.addEventListener('click', () => selectScope(button)));
     sopToggle.addEventListener('click', () => {
@@ -269,6 +349,8 @@
         saving = true;
         closeMenu();
         for (const button of pickers) button.disabled = true;
+        for (const row of rows) row.querySelector('[data-select-row]').disabled = true;
+        updateSelection();
         showStatus();
         let message;
         let problem = false;
@@ -292,6 +374,7 @@
                 row.querySelector('[data-current]').textContent = labels.get(value);
                 markDraft(row);
             }
+            for (const row of selected) selectRow(row, false);
             filterRows();
             message = `Departemen untuk ${changes.length} proyek sudah tersimpan.`;
         } catch (error) {
@@ -300,7 +383,9 @@
         } finally {
             saving = false;
             for (const button of pickers) button.disabled = false;
-            showStatus(message, problem);
+            for (const row of rows) row.querySelector('[data-select-row]').disabled = false;
+            updateSelection();
+            showStatus(message, problem ? 'error' : 'saved');
         }
     });
     filterRows();

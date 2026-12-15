@@ -119,6 +119,15 @@ final class DataRequestPaper
             $paper->linkedProjectDocuments()->select('required_documents.id'));
     }
 
+    /** Serialize publication with changes to receipt status and uploads on linked rows. */
+    public static function lockRequestSources(WorkingPaper $paper): void
+    {
+        $ids = self::requestRows($paper)->orderBy('id')->lockForUpdate()->pluck('id');
+        $docs = self::linkedChecklist($paper)->orderBy('id')->lockForUpdate()->pluck('id');
+        ClientDocument::where('client_id', $paper->project->client_id)->whereIn('requirement_id', $ids)->lockForUpdate()->get(['id']);
+        SubmittedDocument::whereIn('required_document_id', $docs)->lockForUpdate()->get(['id']);
+    }
+
     public static function attachment(WorkingPaper $paper, string $source, int $id, ?WorkingPaperRevision $revision): array
     {
         if ($revision) {
@@ -146,6 +155,9 @@ final class DataRequestPaper
     private static function fileEntry(WorkingPaper $paper, ClientDocument|SubmittedDocument $file, ?string $index, bool $archive): array
     {
         $entry = ['id' => $file->id, 'name' => $file->file_name, 'index' => $index];
+        if ($file instanceof ClientDocument) {
+            $entry['status'] = $file->status;
+        }
         if ($archive && Storage::disk('public')->fileExists($file->file_path)) {
             $entry['archive'] = ExplanationPaper::archiveFile($paper, 'public', $file->file_path, $entry['name']);
         }
@@ -174,6 +186,11 @@ final class DataRequestPaper
         ])->all();
     }
 
+    public static function rowKey(array $row): string
+    {
+        return (isset($row['step_id']) ? 'checklist-' : 'client-').$row['id'];
+    }
+
     public static function contents(WorkingPaper $paper, bool $archive = false): array
     {
         $group = $paper->requestGroup()->where('client_id', $paper->project->client_id)->first();
@@ -197,6 +214,7 @@ final class DataRequestPaper
 
             return $row->only(['id', 'name', 'is_required', 'admin_notes', 'description']) + [
                 'source' => $source, 'receipt' => $receipt,
+                'review' => $source === null ? ($paper->content['request_reviews'][$row->id] ?? null) : null,
                 'received_at' => $row->received_at?->toDateString(),
                 'files' => $row->documents->map(fn ($doc) => self::fileEntry($paper, $doc, $evidence->get($doc->id), $archive))->all(),
             ];
@@ -205,6 +223,10 @@ final class DataRequestPaper
             ->orderBy('name')->pluck('name', 'id')->all();
         $letters = $group?->letters()->orderBy('letter_date')->orderBy('id')->get()->map(fn ($letter) => $letter->only(['id', 'kind', 'letter_number', 'external_url']) + ['letter_date' => $letter->letter_date->toDateString()])->all() ?? [];
         $items = $items->concat(self::checklistRows($paper, $archive));
+        $reviews = $paper->content['upload_reviews'] ?? [];
+        if ($reviews) {
+            $items = $items->map(fn (array $row) => $row + ['upload_review' => $reviews[self::rowKey($row)] ?? null]);
+        }
         $complete = $items->where('receipt', 'fulfilled')->count();
 
         return [

@@ -7,6 +7,7 @@ use App\Http\Controllers\WorkingPaperFileController;
 use App\Http\Controllers\WorkingPaperExportController;
 use App\Http\Controllers\WorkingPaperPdfController;
 use App\Http\Controllers\PushDeviceController;
+use App\Http\Controllers\TaxChatController;
 use Illuminate\Auth\Middleware\Authenticate;
 use Illuminate\Support\Facades\Route;
 /*
@@ -37,6 +38,14 @@ Route::prefix('bersama/checklist-departemen/{token}')->where(['token' => '[a-f0-
         Route::get('/ekspor', 'export')->middleware('throttle:20,1')->name('export');
     });
 
+Route::prefix('tax-chat')->middleware(Authenticate::class)->controller(TaxChatController::class)->group(function () {
+    Route::get('/sessions', 'index');
+    Route::get('/sessions/{id}', 'show')->whereUuid('id');
+    Route::match(['patch', 'delete'], '/sessions/{id}', 'update')->whereUuid('id');
+    Route::post('/preview', 'preview')->middleware('throttle:60,1');
+    Route::post('/stream', 'send')->middleware('throttle:10,1');
+});
+
 Route::middleware(Authenticate::class)->group(function () {
     Route::get('/workspace/foto/{photo}', \App\Http\Controllers\WorkspaceAvatarController::class)
         ->where('photo', '[a-zA-Z0-9]{40}\.(?:jpg|jpeg|png|webp)')->name('workspace.avatar');
@@ -48,6 +57,10 @@ Route::middleware(Authenticate::class)->group(function () {
     Route::get('/notifikasi/kertas-kerja/{paper}', [PushDeviceController::class, 'open'])
         ->whereNumber('paper')->name('push.paper');
 });
+
+Route::get('/projects/{project}/sp2dk/{draft}/halaman/{page}', \App\Http\Controllers\Sp2dkPageController::class)
+    ->whereNumber(['project', 'page'])->whereUuid('draft')
+    ->middleware([Authenticate::class, 'throttle:90,1'])->name('projects.sp2dk.page');
 
 Route::get('/projects/{project}/kertas-kerja/ekspor-excel', WorkingPaperExportController::class)
     ->whereNumber('project')
@@ -68,6 +81,10 @@ Route::get('/projects/{project}/lembar-b/lampiran/{evidence}/{revision?}', [Work
     ->whereNumber(['project', 'evidence', 'revision'])
     ->middleware(Authenticate::class)
     ->name('projects.evidence.file');
+
+Route::get('/projects/{project}/lembar-b/lampiran/{evidence}/halaman/{page}', \App\Http\Controllers\EvidencePageController::class)
+    ->whereNumber(['project', 'evidence', 'page'])
+    ->middleware([Authenticate::class, 'throttle:90,1'])->name('projects.evidence.page');
 
 Route::get('/projects/{project}/lembar-d/berkas/{source}/{document}/{revision?}', [WorkingPaperFileController::class, 'requestDocument'])
     ->whereIn('source', ['client', 'checklist'])

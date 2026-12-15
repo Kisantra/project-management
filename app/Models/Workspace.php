@@ -17,7 +17,7 @@ class Workspace extends Model
 
     public const MENUS = [
         'projects' => 'Proyek', 'kalender' => 'Kalender', 'tax-reports' => 'Laporan pajak',
-        'tax-chat' => 'Tax Chat', 'daily-task-list' => 'Daftar tugas harian', 'daily-task-dashboard' => 'Dashboard tugas harian',
+        'tax-chat' => 'Kisantra AI', 'daily-task-list' => 'Daftar tugas harian', 'daily-task-dashboard' => 'Dashboard tugas harian',
         'clients' => 'Klien', 'klien-masuk' => 'Klien masuk', 'client-communication' => 'Komunikasi klien',
         'client-chat' => 'Percakapan klien', 'client-groups' => 'Grup klien', 'user-clients' => 'Pengguna (penugasan klien)',
         'sops' => 'SOP', 'sop-legal-documents' => 'Dokumen legal SOP', 'departments' => 'Departemen',

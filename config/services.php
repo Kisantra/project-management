@@ -14,6 +14,14 @@ return [
     |
     */
 
+    'openai' => [
+        'poppler_bin' => env('SP2DK_POPPLER_BIN'),
+        'fontconfig_file' => env('FONTCONFIG_FILE'),
+        'key' => env('OPENAI_WORKING_PAPERS_API_KEY'),
+        'working_papers' => env('OPENAI_WORKING_PAPERS_ENABLED', false),
+        'model' => env('OPENAI_WORKING_PAPERS_MODEL', 'gpt-6.2-sol'),
+    ],
+
     'mailgun' => [
         'domain' => env('MAILGUN_DOMAIN'),
         'secret' => env('MAILGUN_SECRET'),

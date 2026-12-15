@@ -56,12 +56,17 @@ final class RiskPaper
     {
         $points = self::points($paper);
         $items = [];
+        $reviews = $paper->content['risk_reviews'] ?? [];
         foreach ($paper->riskItems()->orderBy('id')->get() as $record) {
             $point = $points->get($record->case_issue_id);
             $item = $record->only(['id', 'case_issue_id', 'title', 'potential_principal', 'potential_penalty', 'survival_chance', 'recommendation']);
             $item['title'] = $point['title'] ?? $record->title;
             $item['number'] = $point['number'] ?? null;
             $item['exposure'] = self::exposure($item);
+            $review = $reviews[$record->id] ?? null;
+            if ($review && $review['issue_id'] === $record->case_issue_id) {
+                $item['review'] = $review;
+            }
             $items[] = $item;
         }
 

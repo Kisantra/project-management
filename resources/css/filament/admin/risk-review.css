@@ -1,0 +1,61 @@
+/* Compare one issue at a time. Keep the numbers in a stable right-hand column. */
+.xr-panel .xr-rating {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px 28px;
+    margin-block: 18px 4px;
+    padding-block: 14px;
+    border-block: 1px solid var(--pd-line-strong);
+}
+.xr-rating dt { color: var(--pd-muted); font-size: .88em; }
+.xr-rating dd, .xr-scenario h4 { font-weight: 750; }
+.xr-rating dd[data-level] { display: flex; align-items: center; gap: 8px; }
+.xr-rating dd[data-level]::before { content: ""; width: .65em; height: .65em; background: var(--dot, var(--pd-muted)); border-radius: 50%; }
+.xr-rating dd[data-level="high"] { --dot: #e05b4c; }
+.xr-rating dd[data-level="medium"] { --dot: #d49425; }
+.xr-rating dd[data-level="low"] { --dot: #24957a; }
+.xr-panel .wp-ai-section blockquote {
+    margin-block-start: 12px;
+    padding-inline-start: 12px;
+    border-inline-start: 3px solid var(--pd-accent-line);
+    color: var(--pd-muted);
+    font-size: .94em;
+}
+.xr-panel .wp-ai-answer .xr-caution { margin-top: 20px; }
+.xr-panel .xr-file { display: inline-flex; gap: 6px; color: var(--pd-accent); font-weight: 700; align-items: center; }
+.xr-panel .wp-ai-answer .xr-intro { margin: 8px 0 16px; }
+.xr-panel .xr-scenario { padding-block: 16px; border-block-end: 1px solid var(--pd-line-strong); }
+.xr-scenario header { display: flex; align-items: baseline; gap: 4px 12px; justify-content: space-between; flex-wrap: wrap; }
+.xr-scenario strong { color: var(--pd-accent); font-size: 1.08em; font-variant-numeric: tabular-nums; }
+.xr-scenario strong.xr-empty { color: var(--pd-muted); font-weight: 550; font-size: .875em; }
+.xr-scenario > select, .xr-panel .xr-decision > * + * { margin-block-start: 12px; }
+.xr-pair { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; margin-block-start: 10px; }
+.xr-panel :is(.xr-pair, .xr-decision) label { display: grid; min-width: 0; gap: 4px; font-weight: 650; font-size: .9em; }
+.xr-panel select:not(.wp-ai-choice select), .xr-panel .xr-pair input[type=text] {
+    min-width: 0;
+    width: 100%;
+    font-size: max(1rem, .96em);
+    line-height: 1.5;
+    font-weight: 500;
+    text-overflow: ellipsis;
+    padding-block: 8px;
+    background-color: var(--pd-bg);
+    color: var(--pd-ink);
+    border: 1px solid var(--pd-line-strong);
+    border-radius: 8px;
+    --tw-ring-color: var(--pd-accent);
+}
+.xr-panel .xr-pair input { font-variant-numeric: tabular-nums; text-align: end; }
+.wp-risk .xr-saved { padding: 16px 0; border-block-end: 1px solid var(--pd-line); overflow-wrap: anywhere; }
+.xr-saved summary { color: var(--pd-accent); font-weight: 700; cursor: pointer; }
+.xr-saved > div { max-width: 76ch; line-height: 1.6; }
+.xr-saved p { margin-top: 12px; }
+.xr-saved blockquote { color: var(--pd-muted); margin-top: 4px; }
+@media (max-width: 680px) {
+    .xr-panel .xr-jump { display: none; }
+}
+@media (max-width: 540px) {
+    .xr-panel .xr-pair { gap: 10px; }
+    .xr-panel .xr-pair input[type=text] { padding-inline: 8px; }
+    .xr-panel .xr-decision .xr-pair, .wp-ai-large .xr-panel .xr-pair { grid-template-columns: minmax(0,1fr); }
+}

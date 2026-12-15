@@ -22,6 +22,10 @@
 
     <div class="wp-eq-toolbar">
         <h3 class="pd-h">Poin yang dipersoalkan <span class="wp-count">{{ $points->count() }}</span></h3>
+        @if ($editable && !$revision && \App\Services\AI\WorkingPaperContext::enabled())
+            <livewire:projects.components.case-readiness-panel :paper-id="$paper->id"
+                :key="'case-readiness-'.$paper->id.'-'.$paper->lock_version" />
+        @endif
         @unless ($revision)
             <div class="wp-eq-actions">
                 @foreach (['A' => $caseSource, 'T' => $sources['response']['index_code'] ?? null] as $code => $index)
@@ -33,6 +37,9 @@
         @endunless
     </div>
     @if ($points->isNotEmpty())
+        @if ($editable && !$revision && \App\Services\AI\WorkingPaperContext::enabled())
+            <p class="wp-muted cr-note">Label “Dokumen lengkap” hanya menunjukkan bahwa kolom asumsi dan kebutuhan data di lembar penjelasan kosong. Periksa bukti dan tanggapan melalui Cek kesiapan kasus.</p>
+        @endif
         <table class="wp-eq-table wp-lk-table">
             <caption class="sr-only">Ringkasan poin DJP dan tanggapan kantor</caption>
             <thead><tr><th scope="col">Poin DJP</th><th scope="col" class="num">Nilai DJP</th>

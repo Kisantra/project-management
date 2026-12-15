@@ -18,6 +18,7 @@
     $date = fn ($value) => \App\Support\TaxPeriod::date($value) ?? '—';
     $days = $requests['days_left'];
     $rows = $requests['rows'];
+    $canReviewUploads = $editable && !$revision && \App\Services\AI\WorkingPaperContext::enabled();
     $previewId = 'wp-request-preview-'.$this->getId();
     $canOpenClient = !$revision && $project->client_id && \App\Support\Access\PathPermission::allows(auth()->user(), 'clients/'.$project->client_id);
     $clientUrl = $canOpenClient ? route('filament.admin.resources.clients.view', ['record' => $project->client_id, 'tab' => 'dokumen']) : null;
@@ -40,6 +41,10 @@
                 </div>
             </div>
             @if ($editable)<div class="wp-d-actions">
+                @if (!$revision && \App\Services\AI\WorkingPaperContext::enabled())
+                    <livewire:projects.components.data-request-assistant-panel :paper-id="$paper->id"
+                        :key="'request-assistant-'.$paper->id"/>
+                @endif
                 <x-filament::button size="sm" icon="heroicon-o-link" wire:click="editRequest('links')">Tautkan permintaan</x-filament::button>
                 <x-filament::dropdown placement="bottom-end">
                     <x-slot name="trigger"><x-filament::icon-button icon="heroicon-m-ellipsis-horizontal" color="gray" label="Opsi permintaan" /></x-slot>
@@ -73,7 +78,7 @@
                             ];
                         }
                     }
-                    $hasDetail = $row['description'] || $row['admin_notes'] || $row['files'] || $source;
+                    $hasDetail = $row['description'] || $row['admin_notes'] || $row['files'] || $source || isset($row['review']) || isset($row['upload_review']);
                 @endphp
                 <tr wire:key="d-row-{{ $isChecklist ? 'step' : 'req' }}-{{ $row['id'] }}" @if (!$row['is_required'] || in_array($row['receipt'], ['fulfilled','waived','approved_without_document'])) x-show="!requiredOnly" @endif>
                     <th scope="row">
@@ -82,6 +87,17 @@
                                 <dl>
                                     @if ($source)<div><dt>Sumber</dt><dd>{{ $isChecklist ? 'Checklist proyek' : 'Dokumen klien' }}@if ($source !== 'Dokumen klien') · {{ $source }}@endif</dd></div>@endif
                                     @if ($row['description'])<div><dt>Keterangan</dt><dd>{{ $row['description'] }}</dd></div>@endif
+                                    @if (isset($row['review']))
+                                        <div><dt>Tinjauan tim</dt><dd>Prioritas {{ $row['review']['priority'] }} · {{ $row['review']['points'] }}<br>{{ $row['review']['reason'] }}</dd></div>
+                                    @endif
+                                    @if (isset($row['upload_review']))
+                                        <div><dt>Pemeriksaan unggahan terakhir · {{ $date(substr($row['upload_review']['reviewed_at'], 0, 10)) }}</dt>
+                                            <dd class="in-note">{{ $row['upload_review']['note'] }}</dd>
+                                            @foreach ($row['upload_review']['sources'] as $entry)
+                                                <dd>{{ $entry['name'] }} · {{ implode(', ', $entry['refs']) }}</dd>
+                                            @endforeach
+                                        </div>
+                                    @endif
                                     @if ($row['admin_notes'])<div><dt>Catatan internal</dt><dd>{{ $row['admin_notes'] }}</dd></div>@endif
                                     @if ($row['files'])<div><dt>Berkas</dt><dd>@foreach ($row['files'] as $file)
                                         <div>{{ $file['name'] }} @if ($revision && empty($file['archive']['path']))<small>Pratinjau belum tersedia pada revisi ini.</small>@endif @if ($file['index'])@if ($revision)<span>{{ $file['index'] }}</span>@else<a class="wp-d-index" href="?lembar=B#kertas-kerja">{{ $file['index'] }}</a>@endif @endif</div>
@@ -90,6 +106,21 @@
                             </details>
                         @else<span class="wp-d-name">{{ $row['name'] }}</span>@endif
                         @if (!$row['is_required'])<small class="wp-d-optional">Opsional</small>@endif
+                        @if ($canReviewUploads && $previewFiles && $row['receipt'] !== 'waived')
+                            @php
+                                $unreviewed = array_diff(array_column($row['files'], 'id'), array_column($row['upload_review']['sources'] ?? [], 'id'));
+                            @endphp
+                            <button type="button" class="wp-preview-link in-open" aria-haspopup="dialog"
+                                aria-label="Periksa unggahan {{ $row['name'] }}"
+                                x-on:click="$dispatch('open-upload-review-{{ $paper->id }}', { key: @js(\App\Services\Projects\DataRequestPaper::rowKey($row)) })">
+                                <x-heroicon-o-sparkles class="pd-ic"/>
+                                @if ($unreviewed && isset($row['upload_review']))
+                                    Periksa unggahan · {{ count($unreviewed) }} belum ditinjau
+                                @else
+                                    {{ $unreviewed ? 'Periksa unggahan' : 'Periksa ulang' }} · {{ count($previewFiles) }} berkas
+                                @endif
+                            </button>
+                        @endif
                     </th>
                     <td>
                         <span class="pd-pill pd-badge pd-t-{{ $tone }} wp-d-state" data-status="{{ $row['receipt'] }}">
@@ -141,5 +172,8 @@
         @if ($requests['packages'])<p class="wp-d-packages">Paket permintaan · {{ implode(', ', $requests['packages']) }}</p>@endif
     </section>
     @include('livewire.projects.components.working-paper-document-preview')
+    @if ($canReviewUploads && collect($rows)->contains(fn ($row) => !empty($row['files'])))
+        <livewire:projects.components.incoming-review-panel :paper-id="$paper->id" :key="'incoming-review-'.$paper->id"/>
+    @endif
     @include('livewire.projects.components.working-paper-history')
 </div>

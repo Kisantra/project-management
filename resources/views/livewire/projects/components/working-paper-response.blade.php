@@ -19,6 +19,10 @@
 
     <div class="wp-eq-toolbar">
         <h3 class="pd-h">Tanggapan per poin <span class="wp-count">{{ $rows->count() }}</span></h3>
+        @if ($editable && !$revision && $rows->isNotEmpty() && \App\Services\AI\WorkingPaperContext::enabled())
+            <livewire:projects.components.response-draft-panel :paper-id="$paper->id"
+                :key="'response-draft-'.$paper->id.'-'.$paper->lock_version" />
+        @endif
         @if ($editable && $missing)
             <x-filament::button size="sm" icon="heroicon-m-arrow-down-tray" wire:click="pullResponsePoints" wire:loading.attr="disabled">
                 Tarik {{ $missing }} poin dari A-1

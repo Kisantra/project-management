@@ -72,7 +72,7 @@ class RolesPermissions extends Page
         'sop-legal-documents' => 'Dokumen Legal SOP',
         'suggestion' => 'Pengembangan Sistem',
         'tasks' => 'Tugas',
-        'tax-chat' => 'Tax Chat',
+        'tax-chat' => 'Kisantra AI',
         'tax-report-dashboard' => 'Dashboard Laporan Pajak (lama)',
         'tax-reports' => 'Laporan Pajak',
         'tugas-harian-list' => 'Daftar Tugas Harian',

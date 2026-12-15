@@ -48,6 +48,9 @@
             </div>
         @endif
         @if ($canWrite)
+            @if (\App\Services\AI\WorkingPaperContext::enabled() && $project->client)
+                <livewire:projects.components.sp2dk-intake-panel :project-id="$project->id" :key="'sp2dk-intake-'.$project->id" />
+            @endif
             <button type="button" class="wp-sheet-add" aria-haspopup="dialog" :disabled="busy" wire:click="openSheetPicker" wire:loading.attr="disabled" wire:target="openSheetPicker">
                 <x-heroicon-m-plus aria-hidden="true"/>Tambah lembar
             </button>
@@ -82,11 +85,7 @@
             $fields = \App\Models\WorkingPaperIssueExplanation::FIELDS;
             $amountTypes = \App\Models\CaseIssue::AMOUNTS;
             $statuses = \App\Models\WorkingPaper::STATUSES;
-            $rupiah = static function ($value) {
-                if ($value === null || $value === '') return 'Belum disebutkan';
-                [$integer, $decimal] = array_pad(explode('.', (string) $value, 2), 2, '00');
-                return 'Rp'.preg_replace('/\B(?=(\d{3})+(?!\d))/', '.', $integer).((int) $decimal ? ','.$decimal : '');
-            };
+            $rupiah = \App\Models\CaseIssue::rupiah(...);
         @endphp
         @if (!$showSheet)
             <div class="wp-empty wp-empty-project">
@@ -136,6 +135,22 @@
                     </div>
                 </div>
                 <div class="wp-actions">
+                    @if ($sheet === 'X' && $paper && $editable && !$archived && \App\Services\AI\WorkingPaperContext::enabled())
+                        <livewire:projects.components.risk-review-panel :paper-id="$paper->id" :key="'risk-review-'.$paper->id.'-'.$paper->lock_version" />
+                    @endif
+                    @if (in_array($sheet, ['E', 'K']) && $paper && $editable && !$archived && \App\Services\AI\WorkingPaperContext::enabled())
+                        <livewire:projects.components.reconciliation-panel :paper-id="$paper->id"
+                            :key="'reconciliation-'.$paper->id.'-'.$paper->lock_version" />
+                    @endif
+                    @if ($sheet === 'B' && $paper && $editable && !$archived && \App\Services\AI\WorkingPaperContext::enabled())
+                        <livewire:projects.components.evidence-review-panel :paper-id="$paper->id" :initial-issue="$filterIssue"
+                            :key="'wp-evidence-'.$paper->id.'-'.$paper->lock_version.'-'.($filterIssue ?? 0)" />
+                    @endif
+                    @if ($paper && !$archived && $canWrite && isset(\App\Services\AI\WorkingPaperContext::ACTIONS[$paper->index_code]) && \App\Services\AI\WorkingPaperContext::enabled())
+                        <livewire:projects.components.working-paper-assistant-panel
+                            :paper-id="$paper->id" :point-id="$sheet === 'A' ? ($point['id'] ?? null) : null"
+                            :key="'wp-ai-'.$paper->id.'-'.$paper->lock_version.'-'.($issueId ?? 0)" />
+                    @endif
                     @if ($status)
                         <x-working-paper.status-menu :editable="(bool) $reviewOptions" :status="$status" :label="$statuses[$status]" context="Status review lembar">
                             @foreach ($reviewOptions as $action => $label)

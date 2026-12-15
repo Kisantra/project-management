@@ -85,10 +85,11 @@ Domain pajak yang didukung mencakup:
 ### Portal Klien
 ![Portal Klien](docs/screenshots/portal-klien.png)
 
-<!-- PLACEHOLDER: docs/screenshots/asisten-pajak-ai.png
-     Konteks: halaman "Tax Chat" — asisten pajak berbasis AI (Gemini/NeuronAI). -->
-### Asisten Pajak (AI)
-![Asisten Pajak AI](docs/screenshots/asisten-pajak-ai.png)
+### Kisantra AI
+
+[Chat dengan Kisantra AI](docs/kertas-kerja/chat-kisantra.md) dari sidebar atau panel detail proyek. Mode **Otomatis** mencari data proyek dan kertas kerja secara baca saja. Jika ada beberapa kandidat, balas dengan kode sumber di chat. Aktifkan **Tinjau dulu** untuk memeriksa hasil pencarian sebelum dikirim ke AI.
+
+![Halaman percakapan Kisantra AI](docs/screenshots/kisantra-ai-chat.png)
 
 ---
 
@@ -121,7 +122,7 @@ Domain pajak yang didukung mencakup:
 - **Chat** internal & komunikasi klien yang disiarkan lewat **Laravel Reverb** (WebSocket).
 
 ### 🤖 AI
-- **Asisten Pajak** (Tax Chat) dan pemrosesan invoice berbantuan AI (Gemini, OpenAI, NeuronAI).
+- **Kisantra AI** untuk percakapan berbasis data proyek dan analisis kertas kerja dengan OpenAI, serta pemrosesan invoice berbantuan AI.
 
 ### 🔎 Audit & Keamanan
 - Dua sistem log aktivitas berjalan berdampingan: **Spatie Activitylog** dan **UserActivity** kustom (via trait `Trackable`).
@@ -209,6 +210,18 @@ php artisan migrate
 # 5. Build aset (produksi) — atau gunakan mode dev di bawah
 npm run build
 ```
+
+### Kisantra AI untuk kertas kerja
+
+Di X-1, [analisis risiko dan bandingkan tiga skenario eksposur](docs/kertas-kerja/kisantra-ai.md#analisis-risiko-dan-simulasi-di-x-1). Tinjau kutipan sumber, pilih nominal yang sudah diverifikasi tim, lalu simpan keputusan untuk ringkasan R-1.
+
+Di R-1, [cek kesiapan kasus](docs/kertas-kerja/kisantra-ai.md#pemeriksaan-kesiapan-kasus-di-r-1) untuk menemukan kekurangan bukti, ketidaksesuaian angka dan klaim yang perlu dikonfirmasi sebelum peninjauan.
+
+Di D-1, [susun permintaan data klien](docs/kertas-kerja/kisantra-ai.md#permintaan-data-klien-di-d-1) dari poin SP2DK, bukti dan status penerimaan. Staf bisa meninjau permintaan baru sebelum menambahkannya ke portal serta menyalin draf WhatsApp atau email untuk menindaklanjuti dokumen yang belum lengkap.
+
+Setelah klien mengirim berkas, [periksa unggahan di D-1](docs/kertas-kerja/kisantra-ai.md#pemeriksaan-unggahan-di-d-1). Bandingkan dokumen dengan permintaan, tinjau halaman atau baris sumber, lalu putuskan status penerimaan dan tautan bukti ke poin SP2DK.
+
+Staf dapat mengimpor PDF SP2DK, memeriksa bukti di B, [merekonsiliasi XLSX dan CSV di E-1 dan K-1](docs/kertas-kerja/kisantra-ai.md#rekonsiliasi-cerdas-di-e-1-dan-k-1), menganalisis A-1, [menyusun tanggapan per poin](docs/kertas-kerja/kisantra-ai.md#menyusun-tanggapan-di-t-1), memeriksa argumentasi T-1, dan merangkum R-1. Fitur OpenAI perlu diaktifkan per lingkungan. Lihat [panduan konfigurasi, pratinjau, dan batasan data](docs/kertas-kerja/kisantra-ai.md).
 
 ### Notifikasi perangkat untuk review kertas kerja
 

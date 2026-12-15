@@ -56,6 +56,27 @@
                 @endforeach
             </tbody>
         </table>
+        @foreach ($items as $item)
+            @if ($review = $item['review'] ?? null)
+                @php $analysis = $review['analysis']; @endphp
+                <details class="xr-saved" wire:key="risk-note-{{ $item['id'] }}">
+                    <summary>Catatan penilaian · Poin {{ $item['number'] }} · {{ $item['title'] }} · {{ $review['date'] }}</summary>
+                    <div>
+                        <p><b>Usulan AI saat ditinjau</b> · Risiko {{ \App\Services\AI\RiskAssistant::LEVELS[$analysis['level']] }} · Peluang {{ \App\Services\AI\RiskAssistant::LEVELS[$analysis['chance']] }} · {{ $recommendations[$analysis['strategy']] }}</p>
+                        @if (isset($review['figures']['[[BUKTI]]']))
+                            <p>Dipersoalkan {{ $review['figures']['[[DJP]]'] }} · Dipadankan {{ $review['figures']['[[BUKTI]]'] }} · Sisa {{ $review['figures']['[[SISA]]'] }}</p>
+                        @endif
+                        @foreach (\App\Services\AI\RiskAssistant::PARTS as $key => $label)
+                            <p><b>{{ $label }}</b> · {{ $analysis[$key]['text'] }}</p>
+                            <blockquote>{{ $analysis[$key]['source'] }} · “{{ $analysis[$key]['quote'] }}”</blockquote>
+                        @endforeach
+                        @foreach ($review['scenarios'] as $key => $scenario)
+                            <p><b>{{ \App\Services\Projects\RiskSimulation::SCENARIOS[$key][0] }}</b> · {{ $scenario['origin'] }} · {{ $money($scenario['potential_principal']) }} + {{ $money($scenario['potential_penalty']) }} = {{ $money($scenario['exposure']) }} @if ($review['selected'] === $key) · Dipilih saat ditinjau @endif</p>
+                        @endforeach
+                    </div>
+                </details>
+            @endif
+        @endforeach
     @else
         <p class="wp-register-empty">Belum ada risiko. @if ($editable)Tambahkan risiko mandiri atau pilih poin dari A-1.@endif</p>
     @endif

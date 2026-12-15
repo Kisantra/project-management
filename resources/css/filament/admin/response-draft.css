@@ -1,0 +1,70 @@
+/* Draft a single T-1 response with its references visible. */
+.wp-t .td-launch { margin-inline-start: auto; }
+.td-panel .wp-ai-section:first-child { padding-top: 0; }
+.td-panel .wp-ai-section h4 { margin-block-end: 5px; }
+.td-panel .wp-ai-section-head h4 { margin: 0; }
+.td-panel .wp-ai-answer .td-question { margin-block: 8px 12px; }
+.td-panel .td-overview,.td-panel .td-copy,.td-panel .td-figures > div {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 4px 12px;
+}
+.td-panel .td-overview {
+    padding-block: 10px;
+    border-block: 1px solid var(--pd-line);
+    color: var(--pd-muted);
+    font-size: .94em;
+}
+.td-panel .td-overview b { font-variant-numeric: tabular-nums; margin-inline-start: 5px; color: var(--pd-ink); }
+.td-panel .td-overview span:last-child { font-weight: 700; color: var(--pd-accent); }
+.td-panel .wp-ai-answer :is(.td-help, .td-empty, small), .td-panel .td-figures small {
+    color: var(--pd-muted);
+    font-size: .9em;
+    line-height: 1.55;
+}
+.td-panel .wp-ai-answer .td-empty { margin-top: 12px; padding: 12px 16px; background: var(--pd-bg-soft); border-radius: 8px; }
+.td-panel .td-option { margin-top: 12px; border: 1px solid var(--pd-line-strong); border-radius: 8px; }
+.td-panel .td-option:has(:checked) { border-color: var(--pd-accent); }
+.td-panel .td-option label,.td-panel .td-confirm label { display: flex; align-items: flex-start; gap: 12px; cursor: pointer; }
+.td-panel .td-option label { padding: 13px 16px; font-size: .94em; line-height: 1.45; }
+.td-panel .td-option strong { margin-inline-start: auto; font-variant-numeric: tabular-nums; }
+.td-panel .td-description { display: block; white-space: pre-line; margin-top: 4px; }
+.td-panel input[type=checkbox] { flex: none; border-radius: 4px; width: 18px; height: 18px; margin-top: 3px; color: var(--pd-accent); }
+.td-panel :is(textarea, input[type=text]) {
+    border: 1px solid var(--pd-line-strong);
+    color: var(--pd-ink);
+    background: var(--pd-bg);
+    font-size: 1em;
+    border-radius: 8px;
+    width: 100%;
+    padding: 10px 14px;
+    line-height: 1.6;
+    --tw-ring-color: var(--pd-accent);
+}
+.td-panel :is(textarea, input):focus { border-color: var(--pd-accent); --tw-ring-color: var(--pd-accent); }
+.td-panel textarea { field-sizing: content; min-height: 7lh; max-height: 65dvh; }
+.td-panel .td-option .td-amount, .td-panel .td-option .td-details { padding: 0 16px 14px 46px; font-size: .92em; }
+.td-panel .td-option .td-amount { align-items: center; justify-content: space-between; flex-wrap: wrap; font-weight: 700; }
+.td-panel .td-option .td-amount input { width: min(100%, 15rem); text-align: end; font-variant-numeric: tabular-nums; }
+.td-panel .td-details p + p { margin-top: 6px; }
+.td-panel .td-figures { font-size: .95em; padding-block: 14px; font-variant-numeric: tabular-nums; }
+.td-panel .td-figures > div { padding-block: 4px; }
+.td-panel .td-figures .td-balance { margin-top: 8px; border-top: 1px solid var(--pd-line-strong); padding-top: 12px; color: var(--pd-accent); font-weight: 700; }
+.td-panel .td-balance b { font-size: 1.16em; }
+.td-panel .td-confirm { border-top: 1px solid var(--pd-line-strong); padding-top: 8px; }
+.td-panel .td-confirm label { margin-block: 12px; font-size: .95em; font-weight: 600; }
+.td-panel .td-confirm summary { cursor: pointer; font-weight: 700; color: var(--pd-accent); }
+.td-panel .td-confirm p { margin-block: 8px; }
+.td-panel .td-copy .wp-ai-copy { padding: 0; color: var(--pd-accent); }
+.td-panel .td-foot { width: 100%; }
+.td-panel .td-error { background: var(--pd-warn-bg); margin-bottom: 10px; padding: 8px 12px; border-radius: 8px; }
+@media (max-width: 680px) {
+    .wp-t .td-launch { margin-inline-start: 0; }
+    .td-panel .td-option label { padding: 12px; gap: 8px; }
+    .td-panel .td-option .td-amount { padding-inline: 12px; }
+    .td-panel .td-foot .wp-ai-meta { display: none; }
+    .td-panel .wp-ai-foot :is(.wp-ai-secondary,.fi-btn) { padding-inline: 10px; }
+    .td-panel .td-option strong { font-size: .95em; }
+}

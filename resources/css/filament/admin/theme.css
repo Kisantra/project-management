@@ -1,6 +1,16 @@
 @import '/vendor/filament/filament/resources/css/theme.css';
 @import '../../../../vendor/kenepa/banner/resources/css/index.css';
 @import './working-paper.css';
+@import './working-paper-assistant.css';
+@import './sp2dk-intake.css';
+@import './evidence-review.css';
+@import './reconciliation.css';
+@import './response-draft.css';
+@import './risk-review.css';
+@import './kisantra-chat.css';
+@import './case-readiness.css';
+@import './request-assistant.css';
+@import './incoming-review.css';
 @import './project-team.css';
 @import './project-summary.css';
 @import './client-detail.css';

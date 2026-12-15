@@ -299,6 +299,9 @@
                     <x-heroicon-m-arrow-uturn-left class="pd-ic" />Lanjutan dari {{ $record->parentProject->name }}
                 </a>
             @endif
+            @if (\App\Filament\Pages\TaxChat::canAccess() && $clientActive && \App\Services\Projects\ExplanationPaper::canWrite($record, auth()->user()))
+                @include('filament.chat.project')
+            @endif
         </div>
 
         {{-- ============ LOCK NOTICE ============ --}}

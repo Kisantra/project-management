@@ -4,6 +4,8 @@ namespace App\Livewire\TaxReport\Ppn;
 
 use Livewire\Component;
 use Livewire\WithFileUploads;
+use Livewire\Attributes\Locked;
+use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use App\Models\TaxReport;
 use App\Models\Invoice;
 use App\Services\InvoiceAIService;
@@ -15,6 +17,7 @@ class BulkInvoiceAIImport extends Component
 {
     use WithFileUploads;
 
+    #[Locked]
     public int $taxReportId;
 
     /** @var array<\Livewire\Features\SupportFileUploads\TemporaryUploadedFile> */
@@ -24,18 +27,18 @@ class BulkInvoiceAIImport extends Component
      * Each item:
      * [
      *   'filename'   => string,
-     *   'temp_path'  => string,        // getRealPath() at upload time
-     *   'status'     => idle|processing|completed|error|saved|skipped
+     *   'upload'     => string,        // fingerprint of this temporary upload
+     *   'status'     => idle|completed|error|saved
+     *   'document_ppn' => int|null,
      *   'error'      => string|null,
      *   'selected'   => bool,
      *   'form'       => [...invoice fields...]
      * ]
      */
+    #[Locked]
     public array $items = [];
 
     public string $step = 'upload'; // upload | review
-
-    public bool $isProcessingAll = false;
 
     public ?string $flashSuccess = null;
 
@@ -44,13 +47,6 @@ class BulkInvoiceAIImport extends Component
     public function mount(int $taxReportId): void
     {
         $this->taxReportId = $taxReportId;
-    }
-
-    public function rules(): array
-    {
-        return [
-            'uploadedFiles.*' => 'file|mimes:pdf,jpg,jpeg,png,webp|max:10240',
-        ];
     }
 
     /**
@@ -64,18 +60,21 @@ class BulkInvoiceAIImport extends Component
             $this->addError('uploadedFiles', 'Maksimal 10 file sekaligus.');
         }
 
-        $existing = $this->items;
+        $existing = collect($this->items)->keyBy('upload');
         $this->items = [];
 
-        foreach ($this->uploadedFiles as $index => $file) {
-            // Preserve existing item data if file name matches
-            $prev = collect($existing)->firstWhere('filename', $file->getClientOriginalName());
+        foreach ($this->uploadedFiles as $file) {
+            abort_unless($file instanceof TemporaryUploadedFile, 422);
+            // Two files with the same display name can contain different invoices.
+            $upload = hash('sha256', $file->getFilename());
+            $prev = $existing->get($upload);
 
             $this->items[] = [
                 'filename'  => $file->getClientOriginalName(),
-                'temp_path' => $file->getRealPath(),
+                'upload'    => $upload,
                 'status'    => $prev['status'] ?? 'idle',
                 'error'     => $prev['error'] ?? null,
+                'document_ppn' => $prev['document_ppn'] ?? null,
                 'selected'  => $prev['selected'] ?? true,
                 'form'      => $prev['form'] ?? $this->defaultForm(),
             ];
@@ -86,7 +85,7 @@ class BulkInvoiceAIImport extends Component
     {
         return [
             'invoice_number'    => '',
-            'invoice_date'      => now()->format('Y-m-d'),
+            'invoice_date'      => '',
             'company_name'      => '',
             'npwp'              => '',
             'type'              => 'Faktur Keluaran',
@@ -101,67 +100,54 @@ class BulkInvoiceAIImport extends Component
         ];
     }
 
-    /**
-     * Process all idle items sequentially.
-     */
     public function processAll(): void
     {
         @set_time_limit(300);
 
-        $this->isProcessingAll = true;
-
+        $report = $this->invoiceReport();
         foreach ($this->items as $index => $item) {
-            if (in_array($item['status'], ['idle', 'error'])) {
-                $this->processItem($index);
+            if (in_array($item['status'], ['idle', 'error'], true)) {
+                $this->readItem($index, $report);
             }
         }
 
-        $this->isProcessingAll = false;
         $this->step = 'review';
     }
 
-    /**
-     * Process a single item by index.
-     */
     public function processItem(int $index): void
     {
-        if (!isset($this->uploadedFiles[$index])) {
+        if (($this->items[$index]['status'] ?? null) === 'error') {
+            $this->readItem($index, $this->invoiceReport());
+        }
+    }
+
+    private function invoiceReport(): TaxReport
+    {
+        $report = TaxReport::with('client')->findOrFail($this->taxReportId);
+        abort_unless($report->client?->ppn_contract, 403, 'Klien tidak memiliki kontrak PPN aktif.');
+
+        return $report;
+    }
+
+    private function readItem(int $index, TaxReport $report): void
+    {
+        $file = $this->uploadedFiles[$index] ?? null;
+        if (! $file instanceof TemporaryUploadedFile || ! $file->exists()) {
             $this->items[$index]['status'] = 'error';
-            $this->items[$index]['error']  = 'File tidak ditemukan di server.';
+            $this->items[$index]['error'] = 'Berkas sudah tidak tersedia. Unggah ulang berkas.';
             return;
         }
 
-        $this->items[$index]['status'] = 'processing';
-
-        try {
-            $taxReport  = TaxReport::with('client')->find($this->taxReportId);
-            $clientName = $taxReport?->client?->name ?? 'unknown-client';
-            $monthName  = $taxReport ? FileManagementService::convertToIndonesianMonth($taxReport->month) : 'unknown-month';
-
-            $file     = $this->uploadedFiles[$index];
-            $fullPath = $file->getRealPath();
-
-            if (!file_exists($fullPath)) {
-                throw new \Exception('File tidak ditemukan di temporary storage.');
-            }
-
-            $aiService = new InvoiceAIService();
-
-            $result = method_exists($aiService, 'processInvoiceFromPath')
-                ? $aiService->processInvoiceFromPath($fullPath, $clientName, $monthName)
-                : $aiService->processInvoice($file, $clientName, $monthName);
-
-            if ($result['success'] && !($result['debug'] ?? false)) {
-                $this->items[$index]['status'] = 'completed';
-                $this->applyAIDataToItem($index, $result['data']);
-            } else {
-                $this->items[$index]['status'] = 'error';
-                $this->items[$index]['error']  = $result['error'] ?? 'AI tidak berhasil mengekstrak data.';
-            }
-        } catch (\Exception $e) {
+        $result = app(InvoiceAIService::class)->processInvoice($file, (string) $report->client->name, $report->client->NPWP);
+        if (! $result['success']) {
             $this->items[$index]['status'] = 'error';
-            $this->items[$index]['error']  = $e->getMessage();
+            $this->items[$index]['error'] = $result['error'];
+            return;
         }
+
+        $this->applyAIDataToItem($index, $result['data']);
+        $this->items[$index]['error'] = null;
+        $this->items[$index]['status'] = 'completed';
     }
 
     private function applyAIDataToItem(int $index, array $data): void
@@ -198,6 +184,11 @@ class BulkInvoiceAIImport extends Component
             $form['ppn'] = $calc['ppn'];
         }
 
+        // A calculated amount must not silently replace a different amount on the invoice.
+        $this->items[$index]['document_ppn'] = $data['ppn'];
+        if ($data['ppn'] != $form['ppn']) {
+            $this->items[$index]['selected'] = false;
+        }
         $this->items[$index]['form'] = $form;
     }
 
@@ -267,7 +258,7 @@ class BulkInvoiceAIImport extends Component
 
     public function saveAll(): void
     {
-        $taxReport   = TaxReport::with('client')->findOrFail($this->taxReportId);
+        $taxReport   = $this->invoiceReport();
         $savedCount  = 0;
         $this->flashErrors = [];
 
@@ -302,7 +293,8 @@ class BulkInvoiceAIImport extends Component
 
     private function saveItem(int $index, TaxReport $taxReport): void
     {
-        if (!isset($this->uploadedFiles[$index])) {
+        if (!isset($this->uploadedFiles[$index]) ||
+            $this->items[$index]['upload'] !== hash('sha256', $this->uploadedFiles[$index]->getFilename())) {
             throw new \Exception('File upload tidak ditemukan di server. Coba upload ulang.');
         }
 

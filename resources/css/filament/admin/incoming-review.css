@@ -1,0 +1,50 @@
+.wp-d .in-open {
+    display: flex;
+    margin: 4px 0 0 18px;
+    max-width: calc(100% - 18px);
+    text-align: start;
+    white-space: normal;
+    line-height: 1.4;
+}
+.wp-d .in-note { white-space: pre-line; }
+.in-panel .wp-ai-answer h4 { font-size: 1.0625em; font-weight: 720; line-height: 1.4; }
+.in-panel :is(.in-file,.in-finding,.in-evidence) { padding-block: 16px; border-top: 1px solid var(--pd-line-strong); }
+.in-panel .in-file { font-weight: 650; }
+.in-panel :is(h3 + .in-file,.in-evidence,.in-file + h4,.wp-ai-wait,.wp-ai-alert) { margin-top: 18px; }
+.in-panel .in-file small { font-weight: 500; margin-block-start: 4px; }
+.in-panel .in-file .dr-edit { margin-inline-start: 32px; }
+.in-panel .in-state, .in-panel .in-period, .in-panel .in-point { color: var(--pd-accent); font-weight: 650; }
+.in-panel .in-state { margin-block: 14px 8px; }
+.in-panel .in-period { font-size: .9375em; margin-block: 4px 8px; }
+.in-panel .in-point { color: var(--pd-muted); font-size: .9375em; margin-top: 12px; }
+.in-panel .in-gap { margin-block: 20px; padding: 12px 16px; background: var(--pd-warn-bg); border-radius: 8px; }
+.in-panel .in-gap h4 { margin-block-end: 6px; }
+.in-panel .in-finding { margin-top: 20px; }
+.in-panel .in-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
+    gap: 6px;
+    font-size: .9375em;
+    font-weight: 680;
+    color: var(--pd-accent);
+    text-align: start;
+}
+.in-panel .in-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.in-panel .in-evidence { scroll-margin-block-start: 16px; }
+.in-panel .in-evidence:focus-visible { outline: 2px solid var(--pd-accent); outline-offset: 6px; }
+.in-panel .in-evidence blockquote { border-inline-start: 2px solid var(--pd-accent-line); padding-inline-start: 12px; font-size: var(--ai-source); }
+.in-panel .in-evidence dl { padding-bottom: 6px; }
+.in-panel .in-evidence dt { margin-top: 4px; }
+.in-panel .dr-edit input[type="date"] {
+    display: block; width: 100%; border-radius: 8px; border: 1px solid var(--pd-line-strong);
+    background: var(--pd-bg); font-size: var(--ai-text); margin-top: 4px; padding: 10px;
+}
+@media (min-width: 901px) {
+    .in-panel .wp-ai-reader:not(.in-saved) { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); }
+    .in-panel .in-decide:has(.dr-messages) { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@media (max-width: 520px) {
+    .in-panel .in-file .dr-edit { margin-inline-start: 0; }
+    .in-panel .wp-ai-foot .wp-ai-secondary { padding-inline: 6px; }
+}

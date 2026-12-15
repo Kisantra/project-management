@@ -1,0 +1,6 @@
+Laporan Pajak di grup Tax Management
+- Untuk input faktur pajak masukan atau keluaran, buka Laporan Pajak → pilih periode dan buka baris klien yang benar → PPN → Faktur. Jika laporannya belum ada, periksa filter periode lalu gunakan Buat Laporan Pajak jika berwenang. Jika tombol input nonaktif, periksa apakah kontrak PPN klien aktif.
+- Faktur baru untuk 1–10 berkas PDF atau gambar. Satu faktur per berkas. Seluruh dokumen dikirim ke OpenAI ketika diproses. Pilih berkas, klik Proses dengan ChatGPT, periksa dan koreksi jenis, nomor, tanggal, lawan transaksi, DPP dan PPN pada Periksa & Konfirmasi Data, lalu klik Simpan.
+- Input manual untuk mengetik data tanpa AI. Isi nomor dan tanggal faktur, tipe klien, jenis Faktur Masuk atau Faktur Keluaran, nama dan NPWP lawan transaksi, keterkaitan bisnis bila diminta, tarif, DPP serta PPN sesuai dokumen. Berkas faktur opsional. Periksa isian lalu simpan formulir.
+- Impor JSON untuk data terstruktur. Tempel JSON dan cocokkan berkas pendukung, pilih Periksa data, perbaiki kesalahan dan simpan faktur yang valid.
+- Menu tindakan pada baris faktur menyediakan Lihat, Ubah, dan Buat Revisi pada faktur asli. Bagian PPN juga memiliki Perhitungan, Kompensasi, Ringkasan tahunan dan SPT. Untuk bukti potong PPh Unifikasi, buka laporan yang sesuai → PPh Unifikasi → Bukti potong. Bedakan alur ini dari input faktur PPN.

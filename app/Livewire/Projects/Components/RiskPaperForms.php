@@ -81,6 +81,15 @@ trait RiskPaperForms
         }, 'Peluang bertahan diperbarui.');
     }
 
+    private function detachRiskReview(WorkingPaper $paper, int $id): void
+    {
+        $content = $paper->content;
+        if (isset($content['risk_reviews'][$id])) {
+            unset($content['risk_reviews'][$id]);
+            $paper->content = $content;
+        }
+    }
+
     public function confirmRiskRemoval(): void
     {
         abort_unless($this->sheet === 'X' && $this->editor === 'x_item' && $this->riskItemId !== null, 403);
@@ -95,6 +104,7 @@ trait RiskPaperForms
         if ($this->editor === 'x_remove') {
             $this->mutate(function (WorkingPaper $paper) {
                 $paper->riskItems()->findOrFail($this->riskItemId)->delete();
+                $this->detachRiskReview($paper, $this->riskItemId);
                 RiskPaper::touchSummary($paper);
             }, 'Risiko dihapus dari X-1.');
 
@@ -120,6 +130,9 @@ trait RiskPaperForms
             }
             $row->fill(Arr::only($values, ['potential_principal', 'potential_penalty', 'recommendation', 'survival_chance'])
                 + ['case_issue_id' => $issueId, 'title' => $title]);
+            if ($row->exists && $row->isDirty('case_issue_id')) {
+                $this->detachRiskReview($paper, $row->id);
+            }
             $changesExposure = ! $row->exists || $row->isDirty(['potential_principal', 'potential_penalty']);
             $row->save();
             if ($changesExposure) {

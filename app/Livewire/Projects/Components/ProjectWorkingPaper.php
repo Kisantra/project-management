@@ -24,6 +24,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
+use Livewire\Attributes\On;
 use Livewire\Component;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -110,6 +111,77 @@ class ProjectWorkingPaper extends Component implements HasForms
         $this->issueId = $this->sheet === 'A' ? $paper?->explanations()->value('case_issue_id') : null;
         $this->revisionId = null;
         $this->dismiss();
+    }
+
+    #[On('sp2dk-imported')]
+    public function showImportedPoints(int $evidenceId): void
+    {
+        $this->switchSheet('A');
+        $issues = CaseEvidence::where('project_id', $this->project->id)->findOrFail($evidenceId)
+            ->issues()->where('case_issues.project_id', $this->project->id)->pluck('case_issues.id');
+        $this->issueId = $issues->first();
+        $this->notice = $issues->count().' poin SP2DK ditambahkan ke A-1. PDF tersimpan di B.';
+        $this->dispatch('worksheet-selected', code: 'A');
+    }
+
+    #[On('incoming-reviewed')]
+    public function refreshIncomingReview(int $paperId): void
+    {
+        $this->authorizeView();
+        if ($this->sheet === 'D' && ! $this->revisionId && $this->paperQuery()->whereKey($paperId)->exists()) {
+            $this->reloadPaper();
+            $this->notice = 'Pemeriksaan unggahan dicatat di D-1. Tidak ada pesan yang dikirim.';
+        }
+    }
+
+    #[On('data-requests-added')]
+    public function refreshDataRequests(int $paperId, int $count): void
+    {
+        $this->authorizeView();
+        if ($this->sheet === 'D' && ! $this->revisionId && $this->paperQuery()->whereKey($paperId)->exists()) {
+            $this->reloadPaper();
+            $this->notice = "$count permintaan baru ditambahkan ke D-1 dan portal klien. Tidak ada pesan yang dikirim.";
+        }
+    }
+
+    #[On('risk-reviewed')]
+    public function refreshRiskReview(int $paperId): void
+    {
+        $this->authorizeView();
+        if ($this->sheet === 'X' && ! $this->revisionId && $this->paperQuery()->whereKey($paperId)->exists()) {
+            $this->reloadPaper();
+            $this->notice = 'Tinjauan risiko disimpan di X-1. Buka catatan penilaian untuk melihat rujukan dan simulasi.';
+        }
+    }
+
+    #[On('response-draft-saved')]
+    public function refreshResponseDraft(int $paperId): void
+    {
+        $this->authorizeView();
+        if ($this->sheet === 'T' && ! $this->revisionId && $this->paperQuery()->whereKey($paperId)->exists()) {
+            $this->reloadPaper();
+            $this->notice = 'Argumentasi disimpan di T-1. Sikap dan nilai diakui tetap sama.';
+        }
+    }
+
+    #[On('reconciliation-applied')]
+    public function refreshReconciliation(int $paperId, int $count): void
+    {
+        $this->authorizeView();
+        if (in_array($this->sheet, ['E', 'K'], true) && ! $this->revisionId && $this->paperQuery()->whereKey($paperId)->exists()) {
+            $this->reloadPaper();
+            $this->notice = "Hasil rekonsiliasi ditambahkan ke $count ".($this->sheet === 'E' ? 'masa.' : 'pos.');
+        }
+    }
+
+    #[On('evidence-reviewed')]
+    public function refreshEvidence(int $paperId): void
+    {
+        $this->authorizeView();
+        if ($this->sheet === 'B' && ! $this->revisionId && $this->paperQuery()->whereKey($paperId)->exists()) {
+            $this->reloadPaper();
+            $this->notice = 'Catatan pemeriksaan ditambahkan dan bukti ditautkan ke poin.';
+        }
     }
 
     public function reloadPaper(): void

@@ -13,7 +13,7 @@
             <div>
                 <h2 class="text-base font-bold text-gray-900 dark:text-white">Upload Berkas Faktur</h2>
                 <p class="text-sm text-gray-500 dark:text-gray-400 mt-0.5">
-                    Pilih 1–10 file faktur (PDF atau gambar). AI akan membaca dan mengekstrak data setiap dokumen secara otomatis.
+                    Pilih 1–10 berkas, satu faktur per berkas. Saat diproses, seluruh isi berkas, termasuk nama, NPWP, dan nilai transaksi, dikirim ke OpenAI.
                 </p>
             </div>
         </div>
@@ -134,20 +134,20 @@
 
                 <div class="flex items-center justify-between gap-4 pt-2 border-t border-gray-100 dark:border-gray-800">
                     <p class="text-sm text-gray-500 dark:text-gray-400">
-                        AI akan memproses <strong class="text-gray-700 dark:text-gray-300">{{ count($items) }}</strong> dokumen secara berurutan
+                        ChatGPT akan membaca <strong class="text-gray-700 dark:text-gray-300">{{ count($items) }}</strong> dokumen satu per satu.
                     </p>
                     <button type="button" wire:click="processAll" wire:loading.attr="disabled"
                         class="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-primary-600 hover:bg-primary-700 active:bg-primary-800 disabled:opacity-60 disabled:cursor-not-allowed text-white text-sm font-semibold transition-colors shadow-sm">
                         <span wire:loading.remove wire:target="processAll" class="inline-flex items-center gap-2">
                             <x-heroicon-o-sparkles class="w-4 h-4" />
-                            Proses dengan AI
+                            Proses dengan ChatGPT
                         </span>
                         <span wire:loading wire:target="processAll" class="flex items-center gap-2">
                             <svg class="animate-spin w-4 h-4" fill="none" viewBox="0 0 24 24">
                                 <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/>
                                 <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/>
                             </svg>
-                            Sedang Memproses…
+                            ChatGPT sedang membaca…
                         </span>
                     </button>
                 </div>
@@ -184,7 +184,7 @@
                 <div>
                     <h2 class="text-base font-bold text-gray-900 dark:text-white">Periksa & Konfirmasi Data</h2>
                     <p class="text-sm text-gray-500 dark:text-gray-400 mt-0.5">
-                        Koreksi data yang perlu diperbaiki, lalu simpan faktur yang sudah benar.
+                        Cocokkan hasil ChatGPT dengan faktur asli. Pastikan jenis faktur, lawan transaksi, DPP, dan PPN sudah benar sebelum menyimpan.
                     </p>
                 </div>
 
@@ -264,9 +264,10 @@
                     $f           = $item['form'];
                     $is12        = ($f['ppn_percentage'] ?? '11') === '12';
                     $isMasuk     = ($f['type'] ?? '') === 'Faktur Masuk';
+                    $ppnMismatch = isset($item['document_ppn']) && $item['document_ppn'] != $f['ppn'];
 
                     [$badgeCls, $badgeLabel] = match ($item['status']) {
-                        'completed'  => ['bg-green-100 dark:bg-green-900/40 text-green-700 dark:text-green-300', 'AI Selesai'],
+                        'completed'  => ['bg-green-100 dark:bg-green-900/40 text-green-700 dark:text-green-300', 'Terbaca'],
                         'error'      => ['bg-red-100 dark:bg-red-900/40 text-red-600 dark:text-red-400', 'Error'],
                         'saved'      => ['bg-primary-100 dark:bg-primary-900/40 text-primary-700 dark:text-primary-300', 'Tersimpan'],
                         'processing' => ['bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300', 'Memproses…'],
@@ -279,7 +280,7 @@
                 @endphp
 
                 <div class="rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 shadow-sm overflow-hidden
-                    {{ !$isSelected && $isCompleted ? 'opacity-50' : '' }}">
+                 {{ !$isSelected && $isCompleted && !$ppnMismatch ? 'opacity-50' : '' }}">
 
                     {{-- ── Card header ─────────────────────────────── --}}
                     <div class="px-5 py-3.5 flex items-center gap-3 border-b border-gray-100 dark:border-gray-800">
@@ -343,6 +344,16 @@
 
                     {{-- ── Body ────────────────────────────────────── --}}
                     @if ($isCompleted || $isSaved)
+
+                        @if ($ppnMismatch)
+                            <p role="alert" class="px-5 py-3 text-sm bg-amber-50 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">
+                                ChatGPT membaca PPN Rp{{ number_format($item['document_ppn'], 0, ',', '.') }}.
+                                Hasil hitung aplikasi Rp{{ number_format($f['ppn'], 0, ',', '.') }}.
+                                @if ($isCompleted)
+                                    Periksa DPP dan tarif sebelum memilih faktur ini. Aplikasi akan menyimpan hasil hitungnya.
+                                @endif
+                            </p>
+                        @endif
 
                         {{-- Faktur type row --}}
                         <div class="px-5 py-3 flex items-center justify-between gap-4 bg-gray-50/60 dark:bg-gray-800/30 border-b border-gray-100 dark:border-gray-800">
@@ -576,7 +587,7 @@
                                 <div>
                                     <p class="text-sm font-semibold text-red-600 dark:text-red-400">{{ $item['error'] }}</p>
                                     <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                                        Pastikan dokumen berupa faktur pajak yang valid dan terbaca jelas (PDF atau gambar resolusi cukup), lalu klik <strong>Coba Ulang</strong>.
+                                        Klik <strong>Coba Ulang</strong> untuk mengirim ulang berkas ini ke OpenAI, atau gunakan <strong>Input manual</strong>.
                                     </p>
                                 </div>
                             </div>

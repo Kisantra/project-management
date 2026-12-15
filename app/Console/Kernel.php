@@ -16,6 +16,11 @@ class Kernel extends ConsoleKernel
         $schedule->command('backup:discord-db')->weeklyOn(1, '08:00'); // Every Monday at 08:00
         // Calendar reminders: due rows are picked up within a minute of their time.
         $schedule->command('calendar:send-reminders')->everyMinute()->withoutOverlapping();
+        $schedule->call(function () {
+            if (\Illuminate\Support\Facades\Schema::hasTable('sp2dk_imports')) {
+                \App\Models\Sp2dkImport::where('expires_at', '<=', now())->eachById(fn ($draft) => $draft->discard());
+            }
+        })->name('sp2dk-cleanup')->hourly()->withoutOverlapping();
     }
 
     /**

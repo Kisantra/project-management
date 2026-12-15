@@ -111,6 +111,7 @@ class AppServiceProvider extends ServiceProvider
             Js::make('filament-notification-sounds', __DIR__ . '/../../resources/js/filament-notification-sounds.js'),
             // Alpine data for the <x-kis.*> components (DESIGN.md).
             ContentVersionedJs::make('kis-ui', resource_path('js/kis-ui.js')),
+            ContentVersionedJs::make('kisantra-chat', resource_path('js/kisantra-chat.js')),
             ContentVersionedJs::make('device-notifications', resource_path('js/device-notifications.js')),
             ContentVersionedJs::make('pwa-install', resource_path('js/pwa-install.js')),
         ]);

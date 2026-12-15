@@ -329,7 +329,7 @@ class InvoicesRelationManager extends RelationManager
                     ->icon('heroicon-o-sparkles')
                     ->color('primary')
                     ->modalHeading('Tambah Faktur Pajak')
-                    ->modalDescription('Upload 1–10 berkas faktur. AI akan mengekstrak data setiap dokumen secara otomatis.')
+                    ->modalDescription('ChatGPT membaca faktur dan mengisi draf untuk Anda periksa sebelum disimpan.')
                     ->modalWidth('5xl')
                     ->modalSubmitAction(false)
                     ->modalCancelActionLabel('Tutup')
@@ -345,7 +345,7 @@ class InvoicesRelationManager extends RelationManager
                                 return 'Klien tidak memiliki kontrak PPN aktif.';
                             }
                         }
-                        return 'Tambah 1–10 faktur sekaligus — AI mengekstrak data otomatis';
+                        return 'Baca 1–10 faktur dengan ChatGPT';
                     })
                     ->disabled(function () {
                         $taxReport = $this->getOwnerRecord();

@@ -32,7 +32,7 @@ class ProgressRelationManager extends RelationManager
 {
     protected static string $relationship = 'projects';
 
-
+    protected static ?string $title = 'Proyek';
 
     public function form(Form $form): Form
     {
@@ -125,20 +125,22 @@ class ProgressRelationManager extends RelationManager
     public function table(Table $table): Table
     {
         return $table
+            ->emptyStateHeading('Belum ada proyek')
+            ->emptyStateDescription('Proyek untuk klien ini akan muncul di sini.')
             ->modifyQueryUsing(fn ($query) => $query->with('statusRecord'))
             ->recordTitleAttribute('status')
             ->columns([
                 TextColumn::make('name')
-                    ->label('Project Name'),
+                    ->label('Nama proyek'),
                 TextColumn::make('status')
                     ->badge()
                     ->color(fn ($record) => \App\Support\Ui\Tone::filamentColor($record->status_tone))
                     ->formatStateUsing(function ($state, $record) {
                         return $record->statusRecord?->label ?? __(Str::title((string) $state));
                     }),
-                TextColumn::make('steps_count')->counts('steps')->badge()->label('Project Step'),
+                TextColumn::make('steps_count')->counts('steps')->badge()->label('Tahapan'),
                 ProgressBar::make('bar')
-                    ->label('Progress')
+                    ->label('Progres')
                     ->getStateUsing(function ($record) {
                         $total = $record->steps()->count();
                         $progress = $record->steps()->where('status', 'completed')->count();
@@ -153,7 +155,7 @@ class ProgressRelationManager extends RelationManager
                     ->options(fn () => \App\Models\ProjectStatus::ordered()->pluck('label', 'key')->toArray())
             ])
             ->headerActions([
-                Tables\Actions\CreateAction::make(),
+                Tables\Actions\CreateAction::make()->label('Tambah proyek'),
             ])
             ->actions([
                 Tables\Actions\EditAction::make(),

@@ -21,7 +21,7 @@ use Illuminate\Support\Facades\Crypt;
 class ApplicationsRelationManager extends RelationManager
 {
     protected static string $relationship = 'applicationCredentials';
-    protected static ?string $title = 'Application Credentials';
+    protected static ?string $title = 'Akun aplikasi';
     protected static ?string $recordTitleAttribute = 'username';
 
     public function form(Form $form): Form
@@ -72,6 +72,7 @@ class ApplicationsRelationManager extends RelationManager
     {
         return $table
             ->recordTitleAttribute('username')
+            ->searchPlaceholder('Cari akun')
             ->columns([
                 Tables\Columns\ImageColumn::make('application.logo')
                     ->label('')
@@ -80,7 +81,7 @@ class ApplicationsRelationManager extends RelationManager
                     ->defaultImageUrl(fn($record) => 'https://ui-avatars.com/api/?name=' . urlencode($record->application->name ?? 'App') . '&color=7F9CF5&background=EBF4FF'),
 
                 Tables\Columns\TextColumn::make('application.name')
-                    ->label('Application')
+                    ->label('Aplikasi')
                     ->searchable()
                     ->sortable()
                     ->weight('medium')
@@ -93,15 +94,17 @@ class ApplicationsRelationManager extends RelationManager
                     }),
 
                 Tables\Columns\TextColumn::make('username')
+                    ->label('Nama pengguna')
                     ->searchable()
                     ->sortable()
                     ->copyable()
-                    ->copyMessage('Username copied!'),
+                    ->copyMessage('Nama pengguna disalin'),
 
                 Tables\Columns\TextColumn::make('password')
-                    ->label('Password')
+                    ->label('Kata sandi')
+                    ->toggleable(isToggledHiddenByDefault: true)
                     ->copyable()
-                    ->copyMessage('Password copied!'),
+                    ->copyMessage('Kata sandi disalin'),
 
                 Tables\Columns\TextColumn::make('last_used_at')
                     ->label('Last Used')
@@ -146,23 +149,24 @@ class ApplicationsRelationManager extends RelationManager
             ])
             ->headerActions([
                 Tables\Actions\CreateAction::make()
-                    ->label('Add Credential')
+                    ->label('Tambah akun')
                     ->icon('heroicon-o-plus')
                     ->modalWidth('3xl'),
             ])
             ->actions([            
                 Tables\Actions\EditAction::make()
+                    ->label('Ubah')
                     ->modalWidth('3xl'),
                 
-                Tables\Actions\DeleteAction::make(),
+                Tables\Actions\DeleteAction::make()->label('Hapus'),
             ])
             ->defaultSort('created_at', 'desc')
-            ->emptyStateHeading('No Application Credentials')
-            ->emptyStateDescription('Add credentials for applications used by this client.')
+            ->emptyStateHeading('Belum ada akun aplikasi')
+            ->emptyStateDescription('Tambahkan akun untuk aplikasi yang digunakan klien.')
             ->emptyStateIcon('heroicon-o-key')
             ->emptyStateActions([
                 Tables\Actions\CreateAction::make()
-                    ->label('Add First Credential')
+                    ->label('Tambah akun pertama')
                     ->icon('heroicon-o-plus'),
             ]);
     }

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\ClientResource\RelationManagers;
 
+use App\Filament\Resources\ClientResource\Pages\EditClient;
 use Filament\Forms;
 use Filament\Forms\Form;
 use Filament\Resources\RelationManagers\RelationManager;
@@ -21,7 +22,7 @@ class ClientDocumentsRelationManager extends RelationManager
 
     protected static string $relationship = 'clientDocuments';
 
-    protected static ?string $title = 'Legal Documents';
+    protected static ?string $title = 'Dokumen legal';
 
     public function form(Form $form): Form
     {
@@ -37,9 +38,10 @@ class ClientDocumentsRelationManager extends RelationManager
     public function table(Table $table): Table
     {
         return $table
+            ->searchPlaceholder('Cari dokumen')
             ->columns([
                 Tables\Columns\TextColumn::make('original_filename')
-                    ->label('Document Name')
+                    ->label('Nama dokumen')
                     ->searchable()
                     ->sortable()
                     ->description(function ($record) {
@@ -57,7 +59,7 @@ class ClientDocumentsRelationManager extends RelationManager
                     ->wrap(),
 
                 Tables\Columns\TextColumn::make('file_type')
-                    ->label('Type')
+                    ->label('Jenis')
                     ->state(function ($record) {
                         $extension = strtolower(pathinfo($record->file_path, PATHINFO_EXTENSION));
                         return strtoupper($extension);
@@ -75,14 +77,14 @@ class ClientDocumentsRelationManager extends RelationManager
                     }),
 
                 Tables\Columns\TextColumn::make('user.name')
-                    ->label('Uploaded By')
+                    ->label('Diunggah oleh')
                     ->searchable()
                     ->sortable()
                     ->badge()
                     ->color('primary'),
 
                 Tables\Columns\TextColumn::make('created_at')
-                    ->label('Upload Date')
+                    ->label('Tanggal unggah')
                     ->dateTime('M d, Y H:i')
                     ->sortable()
                     ->since()
@@ -147,7 +149,7 @@ class ClientDocumentsRelationManager extends RelationManager
             ])
             ->headerActions([
                 Tables\Actions\Action::make('upload_documents')
-                    ->label('Upload Documents')
+                    ->label('Unggah dokumen')
                     ->icon('heroicon-o-cloud-arrow-up')
                     ->modalHeading('Upload Client Documents')
                     ->modalDescription('Upload one or multiple documents for this client at once.')
@@ -238,7 +240,9 @@ class ClientDocumentsRelationManager extends RelationManager
                         }
                     }),
             ])
-            ->deferLoading()
+            // On edit the section already loads on scroll. A second request can replace
+            // the table before its Alpine component has initialized.
+            ->deferLoading($this->pageClass !== EditClient::class)
             ->actions([
                 Tables\Actions\Action::make('preview')
                     ->icon('heroicon-o-eye')
@@ -304,8 +308,8 @@ class ClientDocumentsRelationManager extends RelationManager
                 ]),
             ])
             ->emptyStateIcon('heroicon-o-document-text')
-            ->emptyStateHeading('No documents uploaded')
-            ->emptyStateDescription('Upload legal documents for this client using the button above.');
+            ->emptyStateHeading('Belum ada dokumen legal')
+            ->emptyStateDescription('Gunakan tombol Unggah dokumen untuk menambahkan berkas klien.');
     }
 
     /**

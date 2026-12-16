@@ -147,7 +147,10 @@ body:has(.ka-drawer[open]) { overflow:hidden; }
 .ka .ka-intro { margin:12px 0 24px; color:var(--ka-secondary); font-size:15px; line-height:1.6; }
 .ka-composer { position:relative; background:var(--ka-ground); border:1px solid var(--ka-border); border-radius:16px; padding:16px; box-shadow:0 4px 12px #15272e0a; }
 .ka .ka-composer textarea { display:block; min-height:60px; font-size:16px; padding:0 4px; margin-bottom:14px; }
-.ka .ka-composer .ka-row { justify-content:flex-start; gap:8px; }
+.ka .ka-composer .ka-row { justify-content:flex-start; gap:8px; flex-wrap:wrap; }
+.ka .ka-attached { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px; max-height:100px; overflow:auto; }
+.ka .ka-attached button { display:flex; align-items:center; gap:6px; padding:6px 8px; border-radius:7px; font-size:13px; background:var(--ka-tint); color:var(--ka-brand); max-width:100%; }
+.ka .ka-attached span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .ka .ka-composer :is(.ka-context,.ka-check,.ka-review) { font-size:13px; }
 .ka .ka-context b { font-weight:700; }
 .ka .ka-context { color:var(--ka-brand); background:var(--ka-tint); max-width:55%; min-width:0; }
@@ -211,16 +214,22 @@ body:has(.ka-drawer[open]) { overflow:hidden; }
 .ka .ka-answer pre code { background:none; padding:0; }
 .ka .ka-answer .ka-cite { display:inline-block; padding:1px 5px; border-radius:5px; vertical-align:.1em; font-size:.76em; font-weight:750; line-height:1.5; color:var(--ka-brand); background:var(--ka-tint); }
 .ka .ka-answer .ka-cite:hover { text-decoration:underline; }
+.ka .ka-answer .ka-project-ref { color:var(--ka-brand); font-weight:700; overflow-wrap:anywhere; text-decoration:underline; text-decoration-color:color-mix(in srgb, currentColor 38%, transparent); text-underline-offset:.18em; }
+.ka .ka-answer .ka-project-ref:is(:hover,:focus-visible) { text-decoration-color:currentColor; }
 .ka .ka-table:focus-visible { outline:2px solid var(--ka-brand); }
 .ka .ka-table table { width:100%; border-collapse:collapse; font-size:.91em; line-height:1.55; font-variant-numeric:tabular-nums; }
 .ka .ka-table :is(th,td) { padding:.65em .85em; min-width:7em; text-align:start; vertical-align:top; overflow-wrap:normal; word-break:normal; }
 .ka .ka-table th { color:var(--ka-secondary); background:var(--ka-soft); font-weight:800; }
 .ka .ka-table td { border-top:1px solid var(--ka-line); }
-.ka-links { display:flex; flex-wrap:wrap; gap:8px 20px; align-items:center; }
-.ka-links:has(a) { margin-top:24px; }
-.ka-links a { display:inline-flex; align-items:center; gap:4px; min-height:32px; color:var(--ka-brand); font-size:14px; font-weight:700; }
-.ka-links a:hover { text-decoration:underline; }
+.ka-refs { margin-top:16px; font-size:14px; }
+.ka-refs summary { cursor:pointer; width:fit-content; padding-block:8px; color:var(--ka-secondary); font-weight:700; }
+.ka-refs summary:hover { color:var(--ka-brand); }
+.ka-links a { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:2px 14px; min-height:32px; padding-block:6px; color:var(--ka-brand); font-weight:700; }
+.ka-links a + a { border-top:1px solid var(--ka-line); }
+.ka-links a > span { display:flex; align-items:center; gap:4px; overflow-wrap:anywhere; min-width:0; }
+.ka-links a:hover > span { text-decoration:underline; }
 .ka-links a svg { width:16px; height:16px; }
+.ka-links small { color:var(--ka-secondary); font-size:13px; font-weight:500; font-variant-numeric:tabular-nums; }
 .ka .ka-inline { flex-wrap:wrap; margin-top:12px; }
 .ka .ka-inline button { color:var(--ka-muted); padding-inline:8px; }
 .ka .ka-error { font-size:13px; color:var(--ka-error); margin:8px 0; overflow-wrap:anywhere; }
@@ -238,6 +247,18 @@ body:has(.ka-drawer[open]) { overflow:hidden; }
 .ka-sources summary { cursor:pointer; font-weight:700; }
 .ka-sources a { color:var(--ka-brand); font-size:13px; font-weight:750; }
 .ka-approve .ka-row { margin-top:16px; }
+.ka .ka-file-list { max-height:38dvh; overflow:auto; overscroll-behavior:contain; border-block:1px solid var(--ka-line); }
+.ka-file-option, .ka-file-review a, .ka-file-consent { display:flex; align-items:center; gap:12px; padding:12px 8px; cursor:pointer; }
+.ka-file-option + .ka-file-option, .ka-file-review a + a { border-top:1px solid var(--ka-line); }
+.ka-file-option:has(:checked) { background:var(--ka-tint); }
+.ka-file-option:has(:disabled) { opacity:.6; cursor:default; }
+.ka-file-option:hover, .ka-file-review a:hover { background:var(--ka-hover); }
+.ka .ka-file-option span, .ka .ka-file-review span { min-width:0; flex:1; }
+.ka .ka-file-option small, .ka .ka-file-review small { display:block; color:var(--ka-muted); font-size:13px; }
+.ka .ka-file-review { color:var(--ka-brand); background:var(--ka-soft); border-radius:10px; }
+.ka .ka-file-consent { align-items:start; padding-inline:0; }
+.ka :is(.ka-file-option,.ka-file-consent) input { flex:none; width:18px; height:18px; border-radius:4px; color:var(--ka-brand); accent-color:var(--ka-brand); }
+.ka .ka-file-actions { flex-wrap:wrap; }
 .ka .ka-options .ka-manage { border:0; justify-content:flex-start; }
 .ka .ka-edit { display:flex; gap:8px; margin-bottom:8px; }
 .ka .ka-edit .ka-search { flex:1; }
@@ -254,6 +275,13 @@ body:has(.ka-drawer[open]) { overflow:hidden; }
     .ka-drawer .ka-expand { display:none; }
 }
 @container (max-width:680px) {
+    .ka .ka-deadlines :is(table,tbody) { display:block; }
+    .ka .ka-deadlines thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+    .ka .ka-deadlines tbody tr { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,38%); padding:12px; gap:4px 10px; }
+    .ka .ka-deadlines tbody tr + tr { border-top:1px solid var(--ka-line); }
+    .ka .ka-deadlines td { padding:0; min-width:0; border:0; overflow-wrap:anywhere; }
+    .ka .ka-deadlines td:nth-child(even) { text-align:end; }
+    .ka .ka-deadlines td:nth-child(n+3) { font-size:.93em; color:var(--ka-secondary); }
     .ka .ka-body { --ka-gutter:16px; }
     .ka .ka-header { height:60px; padding:0 12px; gap:4px; }
     .ka .ka-header h1 { font-size:16px; }
@@ -278,6 +306,8 @@ body:has(.ka-drawer[open]) { overflow:hidden; }
 }
 @container (max-width:500px) {
     .ka .ka-review span { display:inline; }
+    .ka .ka-review.ka-files-button span { display:none; }
+    .ka .ka-review.ka-files-button { width:38px; min-width:38px; }
     .ka .ka-header h1 svg { display:none; }
     .ka .ka-with-data .ka-row { flex-wrap:wrap; }
     .ka .ka-with-data .ka-context { flex-basis:100%; max-width:100%; justify-content:flex-start; }

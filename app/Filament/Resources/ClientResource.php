@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources;
 
+use App\Filament\Resources\ClientResource\ClientEditForm;
 use App\Filament\Resources\ClientResource\Pages;
 use App\Filament\Resources\ClientResource\RelationManagers\ApplicationsRelationManager;
 use App\Filament\Resources\ClientResource\RelationManagers\ClientDocumentsRelationManager;
@@ -63,6 +64,10 @@ class ClientResource extends Resource
 
     public static function form(Form $form): Form
     {
+        if ($form->getLivewire() instanceof Pages\EditClient) {
+            return ClientEditForm::configure($form);
+        }
+
         return $form
             ->schema([
                 Section::make('Client Profile')
@@ -82,105 +87,15 @@ class ClientResource extends Resource
                         static::accountRepresentativeField(),
                         static::statusField(),
                         static::groupField(),
-                        FileUpload::make('logo')
-                            ->label('Client Logo')
-                            ->openable()
-                            ->image()
-                            ->imageEditor()
-                            ->disk('public')
-                            ->directory('avatars')
-                            ->imageResizeMode('cover')
-                            ->imageCropAspectRatio('1:1')
-                            ->imageResizeTargetWidth('300')
-                            ->imageResizeTargetHeight('300')
-                            ->maxSize(5120)
-                            ->downloadable()
-                            ->columnSpanFull()
+                        static::logoField(),
                     ])
                     ->columns(2),
 
-                // SECTION BARU: CONTACT PERSON
                 Section::make('Contact Person')
                     ->description('Kontak person yang dapat dihubungi untuk klien ini')
                     ->icon('heroicon-o-users')
                     ->schema([
-                        Forms\Components\Repeater::make('contacts')
-                            ->relationship('contacts')
-                            ->schema([
-                                Forms\Components\Grid::make(2)
-                                    ->schema([
-                                        Forms\Components\TextInput::make('name')
-                                            ->label('Nama Kontak')
-                                            ->required()
-                                            ->maxLength(255)
-                                            ->placeholder('Contoh: Budi Santoso')
-                                            ->columnSpan(1),
-                                        
-                                        Forms\Components\TextInput::make('position')
-                                            ->label('Jabatan')
-                                            ->maxLength(255)
-                                            ->placeholder('Contoh: Direktur Utama')
-                                            ->columnSpan(1),
-                                        
-                                        Forms\Components\TextInput::make('email')
-                                            ->label('Email')
-                                            ->email()
-                                            ->maxLength(255)
-                                            ->placeholder('contoh@email.com')
-                                            ->columnSpan(1),
-                                        
-                                        Forms\Components\TextInput::make('phone')
-                                            ->label('Telepon')
-                                            ->tel()
-                                            ->maxLength(20)
-                                            ->placeholder('081234567890')
-                                            ->columnSpan(1),
-                                        
-                                        Forms\Components\TextInput::make('mobile')
-                                            ->label('HP/WhatsApp')
-                                            ->tel()
-                                            ->maxLength(20)
-                                            ->placeholder('081234567890')
-                                            ->helperText('Nomor yang bisa dihubungi via WhatsApp')
-                                            ->columnSpan(1),
-                                        
-                                        Forms\Components\Select::make('type')
-                                            ->label('Tipe Kontak')
-                                            ->options([
-                                                'primary' => 'Utama',
-                                                'secondary' => 'Sekunder',
-                                                'billing' => 'Billing/Keuangan',
-                                                'technical' => 'Teknis',
-                                            ])
-                                            ->default('primary')
-                                            ->required()
-                                            ->native(false)
-                                            ->helperText('Tentukan peran kontak person ini')
-                                            ->columnSpan(1),
-                                        
-                                        Forms\Components\Toggle::make('is_active')
-                                            ->label('Status Aktif')
-                                            ->default(true)
-                                            ->inline(false)
-                                            ->helperText('Nonaktifkan jika kontak sudah tidak digunakan')
-                                            ->columnSpan(2),
-                                        
-                                        Forms\Components\Textarea::make('notes')
-                                            ->label('Catatan')
-                                            ->rows(2)
-                                            ->placeholder('Catatan tambahan tentang kontak ini...')
-                                            ->columnSpan(2),
-                                    ])
-                            ])
-                            ->defaultItems(1)
-                            ->addActionLabel('Tambah Kontak Person')
-                            ->reorderableWithButtons()
-                            ->collapsible()
-                            ->itemLabel(fn (array $state): ?string => $state['name'] ?? 'Kontak Baru')
-                            ->collapsed(false)
-                            ->cloneable()
-                            ->columnSpanFull()
-                            ->maxItems(10)
+                        static::contactsField(),
                     ])
                     ->collapsible()
                     ->collapsed(false),
@@ -200,90 +115,200 @@ class ClientResource extends Resource
 
                 // Kredensial utama klien (ClientCredential) — disimpan via relasi belongsTo
                 // (clients.credential_id). Hanya dibuat bila minimal satu field terisi.
-                Section::make('Kredensial Aplikasi Pajak')
-                    ->description('Akun & kata sandi aplikasi pajak (Core Tax, DJP Online, Email). Opsional — bisa juga diisi nanti lewat menu Kelola Kredensial.')
-                    ->icon('heroicon-o-key')
-                    ->collapsible()
-                    ->relationship('clientCredential', condition: fn (?array $state): bool =>
-                        filled($state['core_tax_user_id'] ?? null)
-                        || filled($state['core_tax_password'] ?? null)
-                        || filled($state['djp_account'] ?? null)
-                        || filled($state['djp_password'] ?? null)
-                        || filled($state['email'] ?? null)
-                        || filled($state['email_password'] ?? null)
-                        || filled($state['notes'] ?? null)
-                    )
+                static::credentialsSection(),
+                static::contractSection(),
+            ]);
+    }
+
+    public static function logoField(): FileUpload
+    {
+        return FileUpload::make('logo')
+            ->label('Client Logo')
+            ->openable()
+            ->image()
+            ->imageEditor()
+            ->disk('public')
+            ->directory('avatars')
+            ->imageResizeMode('cover')
+            ->imageCropAspectRatio('1:1')
+            ->imageResizeTargetWidth('300')
+            ->imageResizeTargetHeight('300')
+            ->maxSize(5120)
+            ->downloadable()
+            ->columnSpanFull();
+    }
+
+    public static function contactsField(): Forms\Components\Repeater
+    {
+        return Forms\Components\Repeater::make('contacts')
+            ->relationship('contacts')
+            ->schema([
+                Forms\Components\Grid::make(2)
                     ->schema([
-                        Forms\Components\Hidden::make('credential_type')->default('general'),
-                        Forms\Components\Hidden::make('is_active')->default(true),
+                        Forms\Components\TextInput::make('name')
+                            ->label('Nama kontak')
+                            ->required()
+                            ->maxLength(255)
+                            ->placeholder('Contoh: Budi Santoso')
+                            ->columnSpan(1),
 
-                        Forms\Components\Fieldset::make('Core Tax')
-                            ->schema([
-                                Forms\Components\TextInput::make('core_tax_user_id')
-                                    ->label('Core Tax User ID')
-                                    ->maxLength(255),
-                                Forms\Components\TextInput::make('core_tax_password')
-                                    ->label('Core Tax Password')
-                                    ->password()
-                                    ->revealable()
-                                    ->maxLength(255),
-                            ])->columns(2),
+                        Forms\Components\TextInput::make('position')
+                            ->label('Jabatan')
+                            ->maxLength(255)
+                            ->placeholder('Contoh: Direktur Utama')
+                            ->columnSpan(1),
 
-                        Forms\Components\Fieldset::make('DJP Online')
-                            ->schema([
-                                Forms\Components\TextInput::make('djp_account')
-                                    ->label('Akun DJP')
-                                    ->maxLength(255),
-                                Forms\Components\TextInput::make('djp_password')
-                                    ->label('Password DJP')
-                                    ->password()
-                                    ->revealable()
-                                    ->maxLength(255),
-                            ])->columns(2),
+                        Forms\Components\TextInput::make('email')
+                            ->label('Email')
+                            ->email()
+                            ->maxLength(255)
+                            ->placeholder('contoh@email.com')
+                            ->columnSpan(1),
 
-                        Forms\Components\Fieldset::make('Email')
-                            ->schema([
-                                Forms\Components\TextInput::make('email')
-                                    ->label('Email')
-                                    ->email()
-                                    ->maxLength(255),
-                                Forms\Components\TextInput::make('email_password')
-                                    ->label('Password Email')
-                                    ->password()
-                                    ->revealable()
-                                    ->maxLength(255),
-                            ])->columns(2),
+                        Forms\Components\TextInput::make('phone')
+                            ->label('Telepon')
+                            ->tel()
+                            ->maxLength(20)
+                            ->placeholder('081234567890')
+                            ->columnSpan(1),
+
+                        Forms\Components\TextInput::make('mobile')
+                            ->label('WhatsApp')
+                            ->tel()
+                            ->maxLength(20)
+                            ->placeholder('081234567890')
+                            ->columnSpan(1),
+
+                        Forms\Components\Select::make('type')
+                            ->label('Jenis kontak')
+                            ->options([
+                                'primary' => 'Utama',
+                                'secondary' => 'Sekunder',
+                                'billing' => 'Keuangan',
+                                'technical' => 'Teknis',
+                            ])
+                            ->default('primary')
+                            ->required()
+                            ->native(false)
+                            ->columnSpan(1),
+
+                        Forms\Components\Toggle::make('is_active')
+                            ->label('Kontak aktif')
+                            ->default(true)
+                            ->inline(false)
+                            ->helperText('Nonaktifkan jika kontak sudah tidak digunakan')
+                            ->columnSpanFull(),
 
                         Forms\Components\Textarea::make('notes')
                             ->label('Catatan')
                             ->rows(2)
+                            ->placeholder('Catatan tambahan tentang kontak ini...')
+                            ->columnSpanFull(),
+                    ])
+            ])
+            ->defaultItems(1)
+            ->addActionLabel('Tambah kontak')
+            ->reorderableWithButtons()
+            ->collapsible()
+            ->itemLabel(fn (array $state): ?string => $state['name'] ?? 'Kontak baru')
+            ->collapsed(false)
+            ->cloneable()
+            ->columnSpanFull()
+            ->maxItems(10);
+    }
+
+    public static function credentialsSection(): Section
+    {
+        return Section::make('Kredensial Aplikasi Pajak')
+            ->description('Akun & kata sandi aplikasi pajak (Core Tax, DJP Online, Email). Opsional — bisa juga diisi nanti lewat menu Kelola Kredensial.')
+            ->icon('heroicon-o-key')
+            ->collapsible()
+            ->relationship('clientCredential', condition: fn (?array $state): bool =>
+                filled($state['core_tax_user_id'] ?? null)
+                || filled($state['core_tax_password'] ?? null)
+                || filled($state['djp_account'] ?? null)
+                || filled($state['djp_password'] ?? null)
+                || filled($state['email'] ?? null)
+                || filled($state['email_password'] ?? null)
+                || filled($state['notes'] ?? null)
+            )
+            ->schema([
+                Forms\Components\Hidden::make('credential_type')->default('general'),
+                Forms\Components\Hidden::make('is_active')->default(true),
+
+                Forms\Components\Fieldset::make('Coretax')
+                    ->schema([
+                        Forms\Components\TextInput::make('core_tax_user_id')
+                            ->label('ID pengguna Coretax')
+                            ->maxLength(255),
+                        Forms\Components\TextInput::make('core_tax_password')
+                            ->label('Kata sandi Coretax')
+                            ->password()
+                            ->autocomplete('new-password')
+                            ->revealable()
+                            ->maxLength(255),
+                    ])->columns(2),
+
+                Forms\Components\Fieldset::make('DJP Online')
+                    ->schema([
+                        Forms\Components\TextInput::make('djp_account')
+                            ->label('Akun DJP')
+                            ->maxLength(255),
+                        Forms\Components\TextInput::make('djp_password')
+                            ->label('Kata sandi DJP')
+                            ->password()
+                            ->autocomplete('new-password')
+                            ->revealable()
+                            ->maxLength(255),
+                    ])->columns(2),
+
+                Forms\Components\Fieldset::make('Email')
+                    ->schema([
+                        Forms\Components\TextInput::make('email')
+                            ->label('Email')
+                            ->email()
+                            ->maxLength(255),
+                        Forms\Components\TextInput::make('email_password')
+                            ->label('Kata sandi email')
+                            ->password()
+                            ->autocomplete('new-password')
+                            ->revealable()
+                            ->maxLength(255),
+                    ])->columns(2),
+
+                Forms\Components\Textarea::make('notes')
+                    ->label('Catatan')
+                    ->rows(2)
+                    ->columnSpanFull(),
+            ]);
+    }
+
+    public static function contractSection(): Section
+    {
+        return Section::make('Contract Management')
+            ->description('Tax service contracts and agreements')
+            ->icon('heroicon-o-document-check')
+            ->schema([
+                Forms\Components\Grid::make(4)
+                    ->schema([
+                        ...static::contractToggles(),
+
+                        Forms\Components\FileUpload::make('contract_file')
+                            ->label('Dokumen kontrak')
+                            ->visible(function (callable $get) {
+                                return $get('ppn_contract') || $get('pph_contract') || $get('bupot_contract') || $get('pph_badan_contract');
+                            })
+                            ->preserveFilenames()
+                            ->openable()
+                            ->downloadable()
+                            ->directory('client-contracts')
+                            ->acceptedFileTypes(['application/pdf', 'image/*'])
+                            ->placeholder('Pilih berkas atau seret ke sini')
+                            ->helperText('Unggah kontrak yang sudah ditandatangani dalam bentuk PDF atau gambar.')
                             ->columnSpanFull(),
                     ]),
-
-                Section::make('Contract Management')
-                    ->description('Tax service contracts and agreements')
-                    ->icon('heroicon-o-document-check')
-                    ->schema([
-                        Forms\Components\Grid::make(4)
-                            ->schema([
-                                ...static::contractToggles(),
-
-                                Forms\Components\FileUpload::make('contract_file')
-                                    ->label('Contract Document')
-                                    ->visible(function (callable $get) {
-                                        return $get('ppn_contract') || $get('pph_contract') || $get('bupot_contract') || $get('pph_badan_contract');
-                                    })
-                                    ->preserveFilenames()
-                                    ->openable()
-                                    ->downloadable()
-                                    ->directory('client-contracts')
-                                    ->acceptedFileTypes(['application/pdf', 'image/*'])
-                                    ->helperText('Upload signed contract document (PDF or image)')
-                                    ->columnSpan(4),
-                            ]),
-                    ])
-                    ->collapsible(),
-            ]);
+            ])
+            ->collapsible();
     }
 
     // Field yang dipakai bersama oleh form ini dan halaman Cek & proses Klien Masuk
@@ -464,42 +489,7 @@ class ClientResource extends Resource
                 ->label('Person In Charge (PIC)')
                 ->searchable()
                 ->live()
-                ->options(function (Forms\Get $get) {
-                    // Untuk Badan: kelompokkan PIC berdasarkan sumbernya —
-                    // record Pic (master) vs klien Pribadi yang terdaftar sebagai PIC.
-                    if ($get('client_type') === 'Badan') {
-                        $pribadiClients = \App\Models\Client::query()
-                            ->where('client_type', 'Pribadi')
-                            ->whereNotNull('pic_id')
-                            ->orderBy('name')
-                            ->get(['id', 'name', 'pic_id']);
-
-                        $linkedPicIds = $pribadiClients->pluck('pic_id')->unique();
-
-                        $masterPics = \App\Models\Pic::query()
-                            ->when($linkedPicIds->isNotEmpty(), fn ($q) => $q->whereNotIn('id', $linkedPicIds))
-                            ->orderBy('name')
-                            ->pluck('name', 'id')
-                            ->toArray();
-
-                        $pribadiOptions = $pribadiClients
-                            ->mapWithKeys(fn ($client) => [$client->pic_id => $client->name])
-                            ->toArray();
-
-                        $options = [];
-                        if (! empty($masterPics)) {
-                            $options['PIC (Master)'] = $masterPics;
-                        }
-                        if (! empty($pribadiOptions)) {
-                            $options['Klien Pribadi'] = $pribadiOptions;
-                        }
-
-                        return $options;
-                    }
-
-                    // Tipe lain (Pribadi): daftar PIC biasa (flat)
-                    return \App\Models\Pic::orderBy('name')->pluck('name', 'id')->toArray();
-                })
+                ->options(fn (Forms\Get $get) => static::picOptions($get('client_type')))
                 ->visible(fn (Forms\Get $get) => $get('client_type') === 'Badan'
                     || ($get('client_type') === 'Pribadi' && ($get('pic_is_self') === 'yes' || filled($get('pic_id')))))
                 ->disabled(fn (Forms\Get $get) => ! ($get('client_type') === 'Badan'
@@ -566,6 +556,44 @@ class ClientResource extends Resource
                 ->visible(fn (Forms\Get $get) => $get('client_type') === 'Pribadi' && filled($get('pic_id')))
                 ->content(fn (Forms\Get $get) => optional(\App\Models\Pic::find($get('pic_id')))->password ?? '—'),
         ];
+    }
+
+    public static function picOptions(?string $type): array
+    {
+        // Untuk Badan: kelompokkan PIC berdasarkan sumbernya —
+        // record Pic (master) vs klien Pribadi yang terdaftar sebagai PIC.
+        if ($type === 'Badan') {
+            $pribadiClients = Client::query()
+                ->where('client_type', 'Pribadi')
+                ->whereNotNull('pic_id')
+                ->orderBy('name')
+                ->get(['id', 'name', 'pic_id']);
+
+            $linkedPicIds = $pribadiClients->pluck('pic_id')->unique();
+
+            $masterPics = Pic::query()
+                ->when($linkedPicIds->isNotEmpty(), fn ($q) => $q->whereNotIn('id', $linkedPicIds))
+                ->orderBy('name')
+                ->pluck('name', 'id')
+                ->toArray();
+
+            $pribadiOptions = $pribadiClients
+                ->mapWithKeys(fn ($client) => [$client->pic_id => $client->name])
+                ->toArray();
+
+            $options = [];
+            if (! empty($masterPics)) {
+                $options['PIC (Master)'] = $masterPics;
+            }
+            if (! empty($pribadiOptions)) {
+                $options['Klien Pribadi'] = $pribadiOptions;
+            }
+
+            return $options;
+        }
+
+        // Tipe lain (Pribadi): daftar PIC biasa (flat)
+        return Pic::orderBy('name')->pluck('name', 'id')->toArray();
     }
 
     public static function accountRepresentativeField(): Select
@@ -693,7 +721,7 @@ class ClientResource extends Resource
     {
         return [
             Forms\Components\Toggle::make('ppn_contract')
-                ->label('PPN Contract')
+                ->label('PPN')
                 ->reactive()
                 ->disabled(fn (Forms\Get $get) => $get('pkp_status') === 'Non-PKP')
                 ->helperText(function (Forms\Get $get) {
@@ -705,19 +733,19 @@ class ClientResource extends Resource
                 ->columnSpan(1),
 
             Forms\Components\Toggle::make('pph_contract')
-                ->label('PPh 21 Contract')
+                ->label('PPh 21')
                 ->reactive()
                 ->helperText('Kontrak untuk pengelolaan PPh 21')
                 ->columnSpan(1),
 
             Forms\Components\Toggle::make('bupot_contract')
-                ->label('PPh Unifikasi Contract')
+                ->label('PPh Unifikasi')
                 ->reactive()
                 ->helperText('Kontrak untuk PPh Unifikasi (bukti potong)')
                 ->columnSpan(1),
 
             Forms\Components\Toggle::make('pph_badan_contract')
-                ->label('PPh Badan Contract')
+                ->label('PPh Badan')
                 ->reactive()
                 ->helperText('Kontrak untuk PPh Badan')
                 ->columnSpan(1),

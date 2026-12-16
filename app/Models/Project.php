@@ -14,6 +14,7 @@ use App\Traits\Trackable;
 use App\Support\Access\PathPermission;
 use Illuminate\Support\Str;
 use App\Support\Ui\Tone;
+use Carbon\CarbonInterface;
 
 class Project extends Model
 {
@@ -355,11 +356,13 @@ class Project extends Model
      */
     public function getDaysUntilDueAttribute(): ?int
     {
-        if (!$this->due_date) {
-            return null;
-        }
+        return $this->daysUntilDue(today());
+    }
 
-        return now()->diffInDays($this->due_date, false);
+    public function daysUntilDue(CarbonInterface $asOf): ?int
+    {
+        // due_date is a calendar date. Time spent today must not shorten the interval.
+        return $this->due_date ? (int) $asOf->copy()->startOfDay()->diffInDays($this->due_date, false) : null;
     }
 
     /**

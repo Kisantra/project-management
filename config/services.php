@@ -16,6 +16,7 @@ return [
 
     'openai' => [
         'poppler_bin' => env('SP2DK_POPPLER_BIN'),
+        'node_binary' => env('SP2DK_NODE_BINARY'),
         'fontconfig_file' => env('FONTCONFIG_FILE'),
         'key' => env('OPENAI_WORKING_PAPERS_API_KEY'),
         'working_papers' => env('OPENAI_WORKING_PAPERS_ENABLED', false),

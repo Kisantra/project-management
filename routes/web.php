@@ -39,11 +39,13 @@ Route::prefix('bersama/checklist-departemen/{token}')->where(['token' => '[a-f0-
     });
 
 Route::prefix('tax-chat')->middleware(Authenticate::class)->controller(TaxChatController::class)->group(function () {
+    Route::get('/documents/{project}/{file}/{signature}', 'document')->whereNumber('project')
+        ->where(['file' => '[a-f0-9]{64}', 'signature' => '[a-f0-9]{64}'])->middleware('throttle:60,1,chat-documents');
     Route::get('/sessions', 'index');
     Route::get('/sessions/{id}', 'show')->whereUuid('id');
     Route::match(['patch', 'delete'], '/sessions/{id}', 'update')->whereUuid('id');
-    Route::post('/preview', 'preview')->middleware('throttle:60,1');
-    Route::post('/stream', 'send')->middleware('throttle:10,1');
+    Route::post('/preview', 'preview')->middleware('throttle:60,1,chat-preview');
+    Route::post('/stream', 'send')->middleware('throttle:10,1,chat-stream');
 });
 
 Route::middleware(Authenticate::class)->group(function () {

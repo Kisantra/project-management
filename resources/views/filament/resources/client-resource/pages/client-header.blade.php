@@ -4,9 +4,9 @@
     $logo = ClientAvatar::url($client->logo);
 @endphp
 
-<header class="client-profile-header">
+<header class="client-profile-header {{ ($editing ?? false) ? 'client-profile' : '' }}">
     @if (filament()->hasBreadcrumbs())
-        <x-filament::breadcrumbs :breadcrumbs="[\App\Filament\Resources\ClientResource::getUrl('index') => 'Klien', 'Detail klien']" />
+        <x-filament::breadcrumbs :breadcrumbs="[\App\Filament\Resources\ClientResource::getUrl('index') => 'Klien', ($editing ?? false) ? 'Ubah profil' : 'Detail klien']" />
     @endif
     <div class="client-profile-heading">
         <div class="client-profile-heading__identity">

@@ -1,5 +1,6 @@
 <div class="ka" x-ref="shell" x-bind:class="{'ka-active': active, 'ka-docked': docked}"
     data-markdown-url="{{ \Illuminate\Support\Facades\Vite::asset('resources/js/kisantra-markdown.js') }}"
+    data-timezone="{{ config('app.timezone') }}"
     x-on:keydown.escape.stop="escape($event)">
     @include('filament.chat.history')
     <section class="ka-main" aria-label="Kisantra AI">
@@ -38,13 +39,18 @@
                             </div>
                             <div class="ka-author"><x-heroicon-o-sparkles/> Kisantra AI <time x-bind:datetime="turn.date" x-text="day(turn.date)"></time></div>
                             <div class="ka-answer" x-html="format(turn.answer, turn.sources)"></div>
-                            <div class="ka-links">
-                                <template x-for="[key, item] in Object.entries(turn.sources)" x-bind:key="key">
-                                    <a x-bind:href="item.url" target="_blank" rel="noopener">
-                                        <span x-text="key + ' · ' + item.label"></span><x-heroicon-m-arrow-up-right/>
-                                    </a>
-                                </template>
-                            </div>
+                            <details class="ka-refs" x-show="Object.keys(turn.sources).length"
+                                x-bind:open="Object.keys(turn.sources).length <= 2">
+                                <summary x-show="Object.keys(turn.sources).length > 2" x-text="Object.keys(turn.sources).length + ' sumber'"></summary>
+                                <div class="ka-links">
+                                    <template x-for="[key, item] in Object.entries(turn.sources)" x-bind:key="key">
+                                        <a x-bind:href="item.url" target="_blank" rel="noopener">
+                                            <span><span x-text="key + ' · ' + item.label"></span><x-heroicon-m-arrow-up-right/></span>
+                                            <small x-show="item.deadline" x-text="item.deadline"></small>
+                                        </a>
+                                    </template>
+                                </div>
+                            </details>
                             <div class="ka-inline">
                                 <button type="button" x-on:click="copy(turn)"><x-heroicon-o-square-2-stack/><span x-text="copied === turn.id ? 'Tersalin' : 'Salin'"></span></button>
                                 <button type="button" x-on:click="fill(turn.question)" x-bind:disabled="busy" x-show="!chat?.archived"><x-heroicon-o-pencil/>Tanya ulang</button>
@@ -56,7 +62,7 @@
                             <h2 class="ka-user" x-bind:class="{'ka-long':pending.length > 160}" x-text="pending"></h2>
                         </div>
                         <div class="ka-author"><x-heroicon-o-sparkles/> Kisantra AI</div>
-                        <div class="ka-answer" x-html="format(partial)"></div>
+                        <div class="ka-answer" x-html="format(partial, partialSources)"></div>
                         <p class="ka-muted" x-show="!partial && !unfinished" role="status" x-text="scope === 'auto' ? 'Memeriksa pertanyaan dan mencari data yang sesuai…' : 'Menyiapkan jawaban…'"></p>
                         <p class="ka-muted" x-show="unfinished">Jawaban terputus · Belum disimpan</p>
                     </article>
@@ -78,6 +84,14 @@
                         x-text="scope === 'auto' ? 'Tanya seputar pajak atau sebut nama proyek. Jika belum jelas, saya akan bertanya dulu.' : scope === 'general' ? 'Tanyakan konsep pajak atau cara memakai Kisantra tanpa membuka data proyek.' : scopes[scope]?.detail"></p>
                 </div>
                 <form class="ka-composer" x-bind:class="{'ka-with-data':!['general','auto'].includes(scope), 'ka-counting':draft.length > 3200}" x-show="ready && !chat?.archived" x-cloak x-on:submit.prevent="preview(true)">
+                    <div class="ka-attached" x-show="attached.length" aria-label="Berkas terpilih">
+                        <template x-for="file in attached" x-bind:key="file.id">
+                            <button type="button" x-bind:disabled="busy" x-on:click="attached = attached.filter(f => f.id !== file.id)"
+                                x-bind:aria-label="'Lepas ' + file.name" x-bind:title="'Lepas ' + file.name">
+                                <x-heroicon-o-document-text/><span x-text="file.name"></span><x-heroicon-m-x-mark/>
+                            </button>
+                        </template>
+                    </div>
                     <textarea rows="1" maxlength="4000" x-ref="input" x-model="draft" x-on:input="autosize()"
                         x-on:keydown.enter="if (!$event.shiftKey && !$event.isComposing && !narrow) { $event.preventDefault(); preview(true) }"
                         x-bind:disabled="busy" x-bind:placeholder="active ? 'Tulis pertanyaan lanjutan…' : 'Tulis pertanyaan Anda…'" aria-label="Pertanyaan"></textarea>
@@ -92,6 +106,10 @@
                         </button>
                         <button type="button" class="ka-review" x-show="!['general','auto'].includes(scope)" x-bind:disabled="busy" x-on:click="preview()" aria-label="Periksa sumber" title="Periksa sumber">
                             <x-heroicon-o-eye/><span>Sumber</span>
+                        </button>
+                        <button type="button" class="ka-review ka-files-button" x-show="scope !== 'general'" x-bind:disabled="busy"
+                            x-on:click="preview(false, true)" aria-label="Pilih berkas proyek" title="Pilih berkas proyek">
+                            <x-heroicon-o-paper-clip/><span>Berkas</span>
                         </button>
                         <button type="button" class="ka-check" x-bind:aria-checked="review" role="switch" x-show="scope !== 'general'"
                             x-on:click="review = !review" x-bind:disabled="busy" aria-label="Tinjau sumber sebelum kirim" title="Tinjau sumber sebelum kirim">
@@ -115,7 +133,7 @@
                         </button>
                     </template>
                 </section>
-                <p class="ka-disclosure" x-show="ready" x-cloak>Pertanyaan, riwayat terbaru, dan sumber terpilih dikirim ke OpenAI. Periksa kembali jawabannya.</p>
+                <p class="ka-disclosure" x-show="ready" x-cloak>Pertanyaan dan riwayat terbaru dikirim ke OpenAI. Isi berkas hanya dikirim setelah Anda setujui.</p>
             </div>
         </div>
     </section>

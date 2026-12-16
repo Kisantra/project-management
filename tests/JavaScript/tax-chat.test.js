@@ -2,7 +2,7 @@ import {strict as assert} from 'node:assert'
 import {readFileSync} from 'node:fs'
 import {test} from 'node:test'
 import {runInNewContext} from 'node:vm'
-import {renderAnswer} from '../../resources/js/kisantra-markdown.js'
+import {copyAnswer, renderAnswer} from '../../resources/js/kisantra-markdown.js'
 
 const script = readFileSync(new URL('../../resources/js/kisantra-chat.js', import.meta.url), 'utf8')
 const scopes = {
@@ -54,6 +54,56 @@ test('manual no-project mode never activates search', async () => {
     chat.draft = 'Berapa eksposur di SP2DK Contoh?'
     await chat.preview(true)
     assert.deepEqual(chat.sent, {key:'general', reviewed:false})
+})
+
+test('file suggestions require explicit selection and a second approval even with ordinary review turned off', async () => {
+    const chat = await open()
+    const calls = []
+    const catalog = {project:'Kasus A', files:[
+        {id:'a', name:'Jurnal.csv', source:'Hasil proyek'},
+        {id:'b', name:'Surat.pdf', source:'Bukti B-2'},
+    ]}
+    chat.request = async (path, method, payload) => {
+        assert.equal(path, 'preview')
+        calls.push(payload)
+        return {catalog, search:'sealed', sources:{S1:{}}, fingerprint:'hash',
+            attachments:payload.documents?.map(id => catalog.files.find(file => file.id === id))}
+    }
+    chat.draft = 'Jelaskan progres Kasus A'
+    await chat.preview(true)
+    assert.equal(chat.overlay, 'documents')
+    assert.equal(chat.fileIds.length, 0)
+    assert.equal(calls[0].include_documents, true)
+    chat.fileFilter = 'B-2'
+    assert.equal(chat.visibleFiles.length, 1)
+    chat.fileIds = ['b']
+    await chat.reviewFiles()
+    assert.equal(calls[1].search, 'sealed')
+    assert.deepEqual(calls[1].documents, ['b'])
+    assert.equal(chat.overlay, 'confirm')
+    assert.equal(chat.fileApproval, false)
+    assert.equal(chat.sent, undefined)
+    await chat.reviewFiles(true)
+    assert.equal(calls[2].documents, undefined)
+    assert.equal(chat.attached.length, 0)
+    assert.equal(chat.context.attachments, undefined)
+    chat.reset()
+    assert.equal(chat.fileIds.length, 0)
+})
+
+test('a file picked before writing the question follows only the current project', async () => {
+    const chat = await open()
+    chat.choose('project:1')
+    const file = {id:'file-id', name:'Rekap.xlsx', source:'D-1'}
+    chat.request = async () => ({catalog:{files:[file]}, sources:{S1:{}}})
+    await chat.preview(false, true)
+    chat.fileIds = [file.id]
+    await chat.reviewFiles()
+    assert.equal(chat.attached[0].id, file.id)
+    assert.equal(chat.overlay, '')
+    chat.choose('project:2')
+    assert.equal(chat.attached.length, 0)
+    assert.equal(chat.fileApproval, false)
 })
 
 test('project panel follows the open sheet and keeps the old conversation separate on a switch', async () => {
@@ -225,6 +275,29 @@ test('tables scroll locally and quotation and code formatting stay distinct', ()
     assert.match(html, /<pre><code class="language-text">### Judul dalam kode/)
 })
 
+test('project references display escaped names in tables and keep readable names when copied', () => {
+    const sources = {
+        S1: {url:'/projects/5#ringkasan', label:'Audit A & B <img src=x>'},
+        S2: {url:'/projects/8#ringkasan', label:'SP2DK Desember'},
+        S3: {url:'/projects/9#ringkasan', label:'Laporan tahunan'},
+    }
+    const html = renderAnswer('| Proyek | Selisih |\n|---|---|\n| [S1] | Lewat 85 hari |', sources)
+    assert.match(html, /<td><a class="ka-project-ref" href="\/projects\/5#ringkasan"[^>]*>Audit A &amp; B &lt;img src=x&gt;<\/a><\/td>/)
+    assert.doesNotMatch(html, /<img|>S1</)
+    assert.equal(copyAnswer('Cek [S1]–[S3].', sources), 'Cek Audit A & B <img src=x>, SP2DK Desember, Laporan tahunan.')
+    assert.equal(copyAnswer('[S2] [S3]', sources), 'SP2DK Desember, Laporan tahunan')
+    assert.equal(renderAnswer('[S1]–[S3]', sources).match(/<a /g).length, 3)
+    assert.equal(copyAnswer('[S2]–[S99]', sources), 'SP2DK Desember–[S99]')
+})
+
+test('deadline tables have a compact mobile layout and department names come from the local source map', () => {
+    const sources = {S2:{kind:'department', label:'Pajak & Audit', url:'/projects'}}
+    const html = renderAnswer('Beban kerja [S2]\n\n|Proyek|Status|Tenggat|Selisih|\n|---|---|---|---|\n|A|Draft|31 Des|16 hari lagi|', sources)
+    assert.match(html, /class="ka-table ka-deadlines"/)
+    assert.match(html, /href="\/projects"[^>]*>Pajak &amp; Audit<\/a>/)
+    assert.equal(copyAnswer('Departemen [S2]', sources), 'Departemen Pajak & Audit')
+})
+
 test('only server references to local projects can generate links', () => {
     const html = renderAnswer('Hasil [S2] [S3] [S4] [S5] [S6]', {
         S2: {url:'/projects/5?lembar=X#kertas-kerja', label:'X-1 "aman"'},
@@ -238,6 +311,23 @@ test('only server references to local projects can generate links', () => {
     assert.match(html, /\[S3\] \[S4\]/)
     assert.match(html, /\[S6\]/)
     assert.doesNotMatch(html, /onclick|example\.test/)
+})
+
+test('file citations are local, escaped and copied with their exact source labels', () => {
+    const url = '/tax-chat/documents/3/' + 'a'.repeat(64) + '/' + 'b'.repeat(64)
+    const sources = {
+        'F1/P2': {url:url+'#page=2', label:'<img src=x>.pdf · Hlm. 2'},
+        'F2/S1/R3': {url, label:'Jurnal.xlsx · Transaksi · Baris 3'},
+        'F3/P1': {url:'https://example.test/file', label:'Luar'},
+    }
+    const text = 'Periksa [F1/P2] dan [F2/S1/R3]. [F3/P1] [F4/P1]'
+    const html = renderAnswer(text, sources)
+    assert.equal(html.match(/<a /g).length, 2)
+    assert.match(html, /#page=2"/)
+    assert.match(html, /&lt;img src=x&gt;\.pdf · Hlm\. 2/)
+    assert.doesNotMatch(html, /example\.test|<img/)
+    assert.match(copyAnswer(text, sources), /Jurnal\.xlsx · Transaksi · Baris 3/)
+    assert.match(copyAnswer(text, sources), /\[F3\/P1\] \[F4\/P1\]/)
 })
 
 test('model output cannot inject markup, load images or create clickable URLs', () => {

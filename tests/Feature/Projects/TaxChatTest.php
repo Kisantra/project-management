@@ -8,7 +8,9 @@ use App\Filament\Pages\TaxChat;
 use App\Models\CaseEvidence;
 use App\Models\CaseIssue;
 use App\Models\Client;
+use App\Models\ClientDocument;
 use App\Models\Project;
+use App\Models\SubmittedDocument;
 use App\Models\TaxConversation;
 use App\Models\User;
 use App\Models\Workspace;
@@ -20,6 +22,9 @@ use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
+use OpenSpout\Common\Entity\Row;
+use OpenSpout\Writer\XLSX\Writer;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
@@ -68,10 +73,10 @@ final class TaxChatTest extends TestCase
         $papers['X']->riskItems()->create(['case_issue_id' => $this->issue->id, 'potential_principal' => '1234', 'potential_penalty' => '0']);
     }
 
-    private function fake(string $end = 'response.completed', array $plans = []): void
+    private function fake(string $end = 'response.completed', array $plans = [], string $answer = 'retur [S1].'): void
     {
         $sse = 'event: response.created'."\n".'data: {"type":"response.created"}'."\n\n";
-        foreach (['Catatan ', 'retur [S1].'] as $token) {
+        foreach (['Catatan ', $answer] as $token) {
             $sse .= 'data: '.json_encode(['type' => 'response.output_text.delta', 'delta' => $token])."\n\n";
         }
         $sse .= 'data: '.json_encode(['type' => $end, 'response' => ['status' => 'completed']])."\n\n";
@@ -108,6 +113,155 @@ final class TaxChatTest extends TestCase
         $stream = $this->postJson('/tax-chat/stream', $packet)->assertOk()->streamedContent();
 
         return array_map(fn ($line) => json_decode($line, true, 64, JSON_THROW_ON_ERROR), explode("\n", trim($stream)));
+    }
+
+    private function chatFile(string $name, string $bytes): string
+    {
+        $path = "working-papers/{$this->project->id}/evidence/$name";
+        Storage::disk('local')->put($path, $bytes);
+        CaseEvidence::create(['project_id' => $this->project->id, 'index_code' => 'B-'.(CaseEvidence::count() + 1),
+            'name' => $name, 'origin' => 'client', 'file_path' => $path]);
+
+        return $path;
+    }
+
+    public function test_chat_checks_consent_scope_question_and_file_contents_before_sharing_any_bytes(): void
+    {
+        Storage::fake('local');
+        $path = $this->chatFile('mutasi.csv', "Nomor,Nilai\nINV-123,1200");
+        $this->chatFile('lain.csv', "Nomor,Nilai\nINV-456,300");
+        $packet = ['scope' => $this->scope, 'question' => 'Periksa berkas mutasi', 'conversation' => null, 'version' => 0];
+        $this->postJson('/tax-chat/preview', $packet)->assertOk()->assertJsonMissingPath('catalog');
+        $preview = $this->postJson('/tax-chat/preview', $packet + ['include_documents' => true])->assertOk()
+            ->assertJsonCount(2, 'catalog.files')->assertJsonPath('catalog.files.0.name', 'mutasi.csv')
+            ->assertDontSee('working-papers')->assertDontSee('INV-123');
+        $ids = array_column($preview->json('catalog.files'), 'id');
+        $chosen = $packet + ['documents' => [$ids[0]]];
+        $review = $this->postJson('/tax-chat/preview', $chosen)->assertOk()->assertDontSee('INV-123');
+        $send = $chosen + ['delivery' => 'review', 'fingerprint' => $review->json('fingerprint'), 'confirmed' => true];
+        $this->postJson('/tax-chat/stream', $chosen + ['delivery' => 'direct'])->assertUnprocessable();
+        $this->postJson('/tax-chat/stream', $send)->assertUnprocessable()->assertJsonValidationErrors('documents_confirmed');
+        $send['documents_confirmed'] = true;
+        $this->postJson('/tax-chat/stream', ['documents' => [$ids[1]]] + $send)->assertConflict();
+        $this->postJson('/tax-chat/stream', ['question' => 'Bandingkan semuanya'] + $send)->assertConflict();
+        $this->postJson('/tax-chat/preview', ['documents' => [$ids[0], $ids[0]]] + $packet)->assertUnprocessable();
+        $this->postJson('/tax-chat/preview', ['documents' => array_map(fn ($i) => hash('sha256', (string) $i), range(1, 6))] + $packet)
+            ->assertUnprocessable()->assertJsonValidationErrors('documents');
+        $this->postJson('/tax-chat/preview', ['documents' => ['../mutasi.csv']] + $packet)->assertUnprocessable();
+        $this->postJson('/tax-chat/preview', ['scope' => 'general'] + $chosen)->assertConflict();
+        $this->postJson('/tax-chat/preview', ['documents' => [str_repeat('a', 64)]] + $packet)->assertConflict();
+        Storage::disk('local')->put($path, "Nomor,Nilai\nINV-123,9999");
+        $this->postJson('/tax-chat/stream', $send)->assertConflict();
+        $this->get($review->json('attachments.0.url'))->assertNotFound();
+        Http::assertNothingSent();
+    }
+
+    public function test_automatic_chat_reuses_search_and_cites_only_selected_pdf_pages_and_table_rows(): void
+    {
+        Storage::fake('local');
+        $pdf = file_get_contents(base_path('docs/kertas-kerja/contoh-sp2dk.pdf'));
+        $this->chatFile('nama-privat.pdf', $pdf);
+        $this->chatFile('Jurnal.csv', "Nomor;DPP\n\nINV-123;1200");
+        $this->chatFile('lain.csv', "Nomor;DPP\nINV-456;300");
+        $this->fake(plans: [$this->plan('detail', ['project_id' => $this->project->id])],
+            answer: 'Bukti [F1/P2] dan jurnal [F2/S1/R3]. Salah [F1/P3] [F2/S1/R2].');
+        $packet = ['scope' => 'auto', 'question' => 'Cocokkan berkas di Kasus khusus', 'conversation' => null, 'version' => 0];
+        $catalog = $this->postJson('/tax-chat/preview', $packet + ['include_documents' => true])->assertOk();
+        $ids = array_column($catalog->json('catalog.files'), 'id', 'name');
+        $packet += ['search' => $catalog->json('search'), 'documents' => [$ids['nama-privat.pdf'], $ids['Jurnal.csv']]];
+        $preview = $this->postJson('/tax-chat/preview', $packet)->assertOk()->assertJsonCount(2, 'attachments')
+            ->assertJsonPath('attachments.0.scope', '2 halaman')->assertJsonPath('attachments.1.scope', '2 baris');
+        Http::assertSentCount(1);
+        $done = last($this->stream($packet + ['delivery' => 'review', 'confirmed' => true, 'documents_confirmed' => true,
+            'fingerprint' => $preview->json('fingerprint')]));
+        Http::assertSentCount(2);
+        $parts = last(Http::recorded()->last()[0]['input'])['content'];
+        $this->assertSame('F1.pdf', collect($parts)->firstWhere('type', 'input_file')['filename']);
+        $this->assertSame('data:application/pdf;base64,'.base64_encode($pdf), collect($parts)->firstWhere('type', 'input_file')['file_data']);
+        $this->assertStringContainsString('INV-123', json_encode($parts));
+        foreach (['nama-privat', 'Jurnal.csv', 'INV-456', 'working-papers/'] as $secret) {
+            $this->assertStringNotContainsString($secret, json_encode($parts));
+        }
+        $links = $done['turn']['sources'];
+        $this->assertSame('/projects/'.$this->project->id.'#ringkasan', $links['S1']['url']);
+        $this->assertSame('nama-privat.pdf · Hlm. 2', $links['F1/P2']['label']);
+        $this->assertStringEndsWith('#page=2', $links['F1/P2']['url']);
+        $this->assertSame('Jurnal.csv · CSV · Baris 3', $links['F2/S1/R3']['label']);
+        $this->assertSame(2, substr_count($done['turn']['answer'], '[rujukan berkas tidak tersedia]'));
+        $this->get($preview->json('attachments.0.url'))->assertOk()->assertHeader('Content-Type', 'application/pdf')->assertContent($pdf);
+        $this->getJson('/tax-chat/sessions/'.$done['chat']['id'])->assertOk()->assertDontSee('INV-123')->assertDontSee('base64,');
+        $this->project->client->update(['status' => 'Inactive']);
+        $this->get($links['F2/S1/R3']['url'])->assertNotFound();
+    }
+
+    public function test_project_reference_finds_checklist_uploads_without_working_papers_and_preserves_uncited_files(): void
+    {
+        Storage::fake('public');
+        $project = Project::withoutEvents(fn () => Project::create([
+            'department_id' => $this->workspace->department_id, 'client_id' => $this->project->client_id,
+            'name' => 'Proyek baru', 'type' => 'single', 'status' => 'analysis', 'due_date' => now()->addMonth(),
+        ]));
+        $step = $project->steps()->create(['name' => 'Persiapan', 'order' => 1]);
+        $required = $step->requiredDocuments()->create(['name' => 'Jurnal']);
+        Storage::disk('public')->put('uploads/jurnal.csv', "Nomor,Nilai\nINV-9,2100");
+        SubmittedDocument::withoutEvents(fn () => $required->submittedDocuments()->create(['user_id' => $this->user->id,
+            'file_path' => 'uploads/jurnal.csv']));
+        $this->fake(plans: [$this->plan('detail', ['project_id' => $project->id])], answer: 'Periksa [S1].');
+        $first = last($this->stream(['scope' => 'auto', 'conversation' => null, 'version' => 0,
+            'delivery' => 'direct', 'question' => 'Jelaskan Proyek baru']));
+        $packet = ['scope' => 'auto', 'conversation' => $first['chat']['id'], 'version' => 1, 'question' => 'Cek dokumen S1'];
+        $catalog = $this->postJson('/tax-chat/preview', $packet + ['include_documents' => true])->assertOk()
+            ->assertJsonCount(1, 'catalog.files')->assertJsonPath('catalog.files.0.name', 'jurnal.csv');
+        $ids = [$catalog->json('catalog.files.0.id')];
+        $this->postJson('/tax-chat/preview', ['scope' => $this->scope, 'question' => 'Cek dokumen', 'documents' => $ids])->assertConflict();
+        $packet += ['documents' => $ids, 'search' => $catalog->json('search')];
+        $review = $this->postJson('/tax-chat/preview', $packet)->assertOk();
+        Http::assertSentCount(2);
+        $turn = last($this->stream($packet + ['delivery' => 'review', 'confirmed' => true, 'documents_confirmed' => true,
+            'fingerprint' => $review->json('fingerprint')]))['turn'];
+        $this->assertSame('jurnal.csv · Lampiran', $turn['sources']['F1']['label']);
+        $this->assertSame($review->json('attachments.0.url'), $turn['sources']['F1']['url']);
+    }
+
+    public function test_chat_can_read_checklist_images_linked_client_documents_and_excel_deliverables(): void
+    {
+        Storage::fake('public');
+        Storage::fake('local');
+        $step = $this->project->steps()->create(['name' => 'Persiapan', 'order' => 1]);
+        $required = $step->requiredDocuments()->create(['name' => 'Pindaian']);
+        Storage::disk('public')->put('uploads/scan.png', base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII='));
+        SubmittedDocument::withoutEvents(fn () => $required->submittedDocuments()->create(['user_id' => $this->user->id,
+            'file_path' => 'uploads/scan.png']));
+        $d = $this->project->workingPapers()->where('index_code', 'D-1')->sole();
+        $row = $d->requestGroup->requirements()->create(['client_id' => $this->project->client_id, 'created_by' => $this->user->id,
+            'name' => 'Tagihan', 'receipt_status' => 'pending']);
+        Storage::disk('public')->put('tagihan.csv', "Nomor;Nilai\nINV-2;1500");
+        ClientDocument::withoutEvents(fn () => $row->documents()->create(['client_id' => $this->project->client_id,
+            'file_path' => 'tagihan.csv', 'original_filename' => 'Tagihan.csv', 'status' => 'pending_review']));
+        $temp = tmpfile();
+        $path = stream_get_meta_data($temp)['uri'];
+        $writer = new Writer;
+        $writer->openToFile($path);
+        $writer->getCurrentSheet()->setName('Jurnal');
+        $writer->addRow(Row::fromValues(['INV-3', 1600]));
+        $writer->close();
+        Storage::disk('public')->put('hasil.xlsx', file_get_contents($path));
+        fclose($temp);
+        $this->project->forceFill(['deliverable_files' => [['path' => 'hasil.xlsx', 'name' => 'Hasil.xlsx']]])->saveQuietly();
+        $this->fake(answer: 'Gambar [F1/P1], data [F2/S1/R2] dan jurnal [F3/S1/R1].');
+        $packet = ['scope' => $this->scope, 'question' => 'Periksa progres dan dokumen', 'conversation' => null, 'version' => 0];
+        $catalog = $this->postJson('/tax-chat/preview', $packet + ['include_documents' => true])->assertOk()->assertJsonCount(3, 'catalog.files');
+        $ids = array_column($catalog->json('catalog.files'), 'id', 'name');
+        $packet['documents'] = [$ids['scan.png'], $ids['Tagihan.csv'], $ids['Hasil.xlsx']];
+        $preview = $this->postJson('/tax-chat/preview', $packet)->assertOk();
+        $done = last($this->stream($packet + ['delivery' => 'review', 'confirmed' => true, 'documents_confirmed' => true,
+            'fingerprint' => $preview->json('fingerprint')]));
+        $parts = last(Http::recorded()->last()[0]['input'])['content'];
+        $this->assertStringStartsWith('data:image/png;base64,', collect($parts)->firstWhere('type', 'input_image')['image_url']);
+        $this->assertStringContainsString('INV-2', json_encode($parts));
+        $this->assertStringContainsString('INV-3', json_encode($parts));
+        $this->assertSame('Hasil.xlsx · Jurnal · Baris 1', $done['turn']['sources']['F3/S1/R1']['label']);
+        $this->assertSame('scan.png · Gambar asli', $done['turn']['sources']['F1/P1']['label']);
     }
 
     public function test_menu_and_catalog_show_only_permitted_project_and_sheet_contexts(): void
@@ -314,6 +468,111 @@ final class TaxChatTest extends TestCase
         $this->assertSame(['jumlah_proyek', 'jumlah_per_status'], array_keys($data['sumber']['S1']));
     }
 
+    public function test_project_names_stay_local_and_both_models_get_the_same_calendar_day(): void
+    {
+        $this->travelTo(now()->setDate(2026, 12, 15)->setTime(0, 10));
+        $this->project->forceFill(['due_date' => '2026-09-21'])->saveQuietly();
+        $this->fake(plans: [$this->plan('list', ['status' => 'open'])]);
+        $events = $this->stream(['scope' => 'auto', 'question' => 'Prioritas hari ini apa?',
+            'delivery' => 'direct', 'version' => 0, 'conversation' => null]);
+        $this->assertSame('Kasus khusus', $events[0]['sources']['S1']['label']);
+        $this->assertSame('21 Sep 2026 · Lewat 85 hari', $events[0]['sources']['S1']['deadline']);
+        $this->assertSame($events[0]['sources'], last($events)['turn']['sources']);
+        $this->assertArrayNotHasKey('data', $events[0]['sources']['S1']);
+        [$planner, $responder] = Http::recorded()->pluck(0)->all();
+        foreach ([$planner['input'], $responder['input'][0]['content']] as $json) {
+            $input = json_decode($json, true);
+            $this->assertSame('2026-12-15', $input['tanggal_acuan']);
+            $this->assertSame('Asia/Makassar', $input['zona_waktu']);
+            $this->assertStringNotContainsString('Kasus khusus', $json);
+        }
+        $this->assertSame('Lewat 85 hari', $input['sumber']['S1']['status_tenggat']);
+        $this->postJson('/tax-chat/preview', ['scope' => $this->scope, 'question' => 'Apa tenggat proyek?'])
+            ->assertOk()->assertJsonPath('sources.S1.data.status_tenggat', 'Lewat 85 hari');
+    }
+
+    public function test_deadlines_use_calendar_days_and_separate_overdue_today_and_future_work(): void
+    {
+        $this->travelTo(now()->setDate(2026, 12, 15)->setTime(23, 59));
+        $this->project->forceFill(['due_date' => '2026-12-16'])->saveQuietly();
+        $this->assertSame(1, $this->project->days_until_due);
+        foreach ([
+            ['2026-12-31', 'draft'], ['2026-11-22', 'analysis'], ['2026-10-30', 'in_progress'],
+            ['2026-12-15', 'in_progress'], ['2026-12-22', 'analysis'], ['2026-12-23', 'analysis'],
+            ['2026-12-14', 'completed'], ['2026-12-14', 'canceled'], ['2025-02-27', 'analysis'],
+        ] as [$date, $status]) {
+            Project::withoutEvents(fn () => Project::create(['name' => "Proyek $date", 'status' => $status,
+                'client_id' => $this->project->client_id, 'department_id' => $this->workspace->department_id,
+                'due_date' => $date, 'type' => 'single']));
+        }
+        $search = new ChatSearch(new ChatWorkspace($this->user), 'Urutan prioritas', null);
+        $all = $search->execute($this->plan('list'))->data();
+        $this->assertSame([
+            'Lewat 656 hari', 'Lewat 46 hari', 'Lewat 23 hari', 'Proyek selesai atau ditutup', 'Proyek selesai atau ditutup',
+            'Hari ini', '1 hari lagi', '7 hari lagi', '8 hari lagi', '16 hari lagi',
+        ], array_column($all, 'status_tenggat'));
+        foreach (['overdue' => 3, 'today' => 1, 'next7' => 2, 'upcoming' => 4] as $due => $count) {
+            $this->assertSame($count, $search->execute($this->plan('count', compact('due')))->data()['S1']['jumlah_proyek']);
+        }
+    }
+
+    public function test_department_totals_cover_all_permitted_projects_and_follow_up_reads_the_exact_checklist(): void
+    {
+        $this->travelTo(now()->setDate(2026, 12, 15)->setTime(17, 5));
+        $this->project->forceFill(['due_date' => '2026-12-15'])->saveQuietly();
+        $client = Client::withoutEvents(fn () => Client::create(['name' => 'PT Niaga', 'status' => 'Active']));
+        $first = Project::withoutEvents(fn () => Project::create(['name' => 'Lapor SPT Tahunan',
+            'client_id' => $client->id, 'department_id' => $this->workspace->department_id, 'pic_id' => $this->user->id,
+            'type' => 'single', 'status' => 'in_progress', 'due_date' => '2025-02-27']));
+        $first->steps()->create(['name' => 'Persiapan', 'status' => 'completed', 'order' => 1]);
+        $step = $first->steps()->create(['name' => 'Rekonsiliasi', 'status' => 'in_progress', 'order' => 2, 'description' => 'privat']);
+        $step->tasks()->create(['title' => 'Periksa saldo PT Niaga', 'status' => 'blocked', 'description' => 'rahasia']);
+        $step->requiredDocuments()->create(['name' => 'Neraca', 'is_required' => true]);
+        for ($i = 0; $i < 12; $i++) {
+            Project::withoutEvents(fn () => Project::create(['name' => $i === 0 ? 'Lapor SPT Tahunan' : "Kandidat $i",
+                'client_id' => $this->project->client_id, 'department_id' => $this->workspace->department_id,
+                'type' => 'single', 'status' => $i === 11 ? 'completed' : 'draft', 'due_date' => '2026-12-31']));
+        }
+        $this->fake(plans: [$this->plan('departments')]);
+        $question = 'Departemen mana yang paling aktif?';
+        $result = last($this->stream(['scope' => 'auto', 'conversation' => null, 'version' => 0, 'delivery' => 'direct', 'question' => $question]));
+        $sources = $result['turn']['sources'];
+        $this->assertSame('Lapor SPT Tahunan · PT Niaga', $sources['S1']['label']);
+        $this->assertSame('department', $sources['S13']['kind']);
+        $this->assertSame($this->workspace->department->name, $sources['S13']['label']);
+        $this->assertCount(14, TaxConversation::find($result['chat']['id'])->project_map);
+        $body = Http::recorded()->last()[0]['input'][0]['content'];
+        $this->assertStringNotContainsString('PT Niaga', $body);
+        $this->assertStringNotContainsString('Rekonsiliasi', $body);
+        $summary = json_decode($body, true)['sumber']['S13']['rekap_departemen'];
+        $this->assertSame(14, $summary['jumlah_proyek']);
+        $this->assertSame(2, $summary['sedang_dikerjakan']);
+        $this->assertSame(11, $summary['belum_mulai']);
+        $this->assertSame(1, $summary['terbuka_lewat_tenggat']);
+        $this->assertSame(1, $summary['terbuka_hari_ini']);
+        $this->assertSame(11, $summary['terbuka_akan_datang']);
+        $this->postJson('/tax-chat/preview', ['scope' => 'all', 'question' => $question])->assertOk()
+            ->assertJsonPath('sources.S13.data.rekap_departemen.jumlah_proyek', 14);
+
+        $detail = last($this->stream(['conversation' => $result['chat']['id'], 'delivery' => 'direct', 'version' => 1,
+            'question' => 'coba jelasin yang S1']));
+        $this->assertSame($sources['S1'], $detail['turn']['sources']['S1']);
+        $input = last(Http::recorded()->last()[0]['input'])['content'];
+        foreach (['privat', 'rahasia', 'PT Niaga', 'Lapor SPT Tahunan', 'Selisih DPP'] as $secret) {
+            $this->assertStringNotContainsString($secret, $input);
+        }
+        $overview = json_decode($input, true)['sumber']['S1'];
+        $this->assertSame([], $overview['lembar']);
+        $this->assertSame('Lewat 656 hari', $overview['status_tenggat']);
+        $progress = $overview['progres'];
+        $this->assertTrue($progress['pengguna_adalah_pic']);
+        $this->assertSame(50, $progress['persen_tahap_selesai']);
+        $this->assertSame(['blocked' => 1], $progress['tugas_per_status']);
+        $this->assertSame(1, $progress['dokumen_wajib_belum_disetujui']);
+        $this->assertSame('Periksa saldo [klien]', $progress['rincian_tahap_terbuka'][0]['contoh_tugas_terbuka'][0]['tugas']);
+        $this->assertSame('Neraca', $progress['rincian_tahap_terbuka'][0]['contoh_dokumen_wajib_terbuka'][0]['dokumen']);
+    }
+
     public function test_ambiguous_search_can_be_narrowed_in_the_same_chat_without_reading_every_sheet(): void
     {
         $other = Project::withoutEvents(fn () => Project::create(['name' => 'Kasus kedua', 'status' => 'analysis',
@@ -339,6 +598,24 @@ final class TaxChatTest extends TestCase
         $this->assertCount(2, TaxConversation::find($done['chat']['id'])->project_map);
         $other->deleteQuietly();
         $this->getJson('/tax-chat/sessions/'.$done['chat']['id'])->assertNotFound();
+    }
+
+    public function test_project_reference_still_names_the_overview_when_there_are_multiple_sheets(): void
+    {
+        Project::withoutEvents(fn () => Project::create(['name' => 'Proyek lebih awal', 'status' => 'analysis',
+            'client_id' => $this->project->client_id, 'department_id' => $this->workspace->department_id,
+            'type' => 'single', 'due_date' => today()->subDay()]));
+        $this->fake(plans: [$this->plan('list')]);
+        $list = last($this->stream(['scope' => 'auto', 'conversation' => null, 'version' => 0,
+            'delivery' => 'direct', 'question' => 'Daftar proyek']));
+        $events = $this->stream(['conversation' => $list['chat']['id'], 'version' => 1,
+            'delivery' => 'direct', 'question' => 'Jelaskan S2 lebih rinci']);
+        $this->assertSame($list['turn']['sources']['S2'], $events[0]['sources']['S2']);
+        $this->assertStringContainsString('?lembar=', $events[0]['sources']['S1']['url']);
+        $input = json_decode(last(Http::recorded()->last()[0]['input'])['content'], true);
+        $this->assertSame(0, $input['sumber']['S2']['progres']['jumlah_tahap']);
+        $this->assertNull($input['sumber']['S2']['progres']['persen_tahap_selesai']);
+        Http::assertSentCount(3);
     }
 
     public function test_search_does_not_execute_sql_or_accept_an_arbitrary_operation_from_model_or_browser(): void

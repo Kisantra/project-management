@@ -7,6 +7,7 @@ namespace App\Http\Controllers;
 use App\Models\TaxChatTurn;
 use App\Models\TaxConversation;
 use App\Services\AI\Chat\ChatContext;
+use App\Services\AI\Chat\ChatDocuments;
 use App\Services\AI\Chat\ChatSearch;
 use App\Services\AI\Chat\ChatWorkspace;
 use App\Services\AI\Chat\TaxChatStream;
@@ -14,6 +15,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -21,6 +23,18 @@ use Throwable;
 
 final class TaxChatController
 {
+    private const DOCUMENT_RULES = [
+        'documents' => 'sometimes|array|min:1|max:5',
+        'documents.*' => 'required|string|distinct|regex:/^[a-f0-9]{64}$/D',
+    ];
+
+    public function document(Request $request, int $project, string $file, string $signature): \Symfony\Component\HttpFoundation\Response
+    {
+        $documents = new ChatDocuments(new ChatWorkspace($request->user()), $project);
+
+        return $documents->open($file, $signature);
+    }
+
     private function workspace(Request $request): ChatWorkspace
     {
         $workspace = new ChatWorkspace($request->user());
@@ -76,7 +90,10 @@ final class TaxChatController
     public function preview(Request $request): JsonResponse
     {
         $workspace = $this->workspace($request);
-        $values = $request->validate(['scope' => 'required|string|max:80', 'question' => 'nullable|string|max:4000', 'conversation' => 'nullable|uuid']);
+        $values = $request->validate([
+            'scope' => 'required|string|max:80', 'question' => 'required_with:documents|nullable|string|max:4000',
+            'conversation' => 'nullable|uuid', 'include_documents' => 'sometimes|boolean', 'search' => 'sometimes|string|max:32768',
+        ] + self::DOCUMENT_RULES);
         $scope = $values['scope'];
         $chat = isset($values['conversation']) ? $workspace->find($values['conversation']) : null;
         abort_if($chat && $chat->scope !== $scope, 403);
@@ -84,14 +101,32 @@ final class TaxChatController
         $token = null;
         if ($scope === 'auto') {
             abort_if($question === '', 422);
-            [$context, $token] = $this->search($workspace, $chat, $question);
+            if (isset($values['search'])) {
+                $token = $values['search'];
+                $search = new ChatSearch($workspace, $question, $chat);
+                $context = $search->execute($search->unseal($token));
+            } else {
+                [$context, $token] = $this->search($workspace, $chat, $question);
+            }
         } else {
             $context = new ChatContext($workspace, $scope, $question, $chat);
         }
 
-        return response()->json([
-            'search' => $token, 'sources' => $context->preview(), 'fingerprint' => $context->fingerprint($workspace, $scope),
-        ])->header('Cache-Control', 'no-store');
+        $fingerprint = $context->fingerprint($workspace, $scope);
+        $extra = [];
+        if (($values['include_documents'] ?? false) || isset($values['documents'])) {
+            $documents = ChatDocuments::forContext($workspace, $context);
+            $extra['catalog'] = $documents?->catalog($question);
+            if (isset($values['documents'])) {
+                abort_unless($documents, 409);
+                $packet = $documents->prepare($values['documents'], $fingerprint, $question, $chat);
+                $fingerprint = $packet['fingerprint'];
+                $extra['attachments'] = array_values(array_map(fn ($file) => Arr::only($file, ['id', 'name', 'scope', 'format', 'url']), $packet['manifest']));
+            }
+        }
+
+        return response()->json(['search' => $token, 'sources' => $context->preview(), 'fingerprint' => $fingerprint] + $extra)
+            ->header('Cache-Control', 'no-store');
     }
 
     private function search(ChatWorkspace $workspace, ?TaxConversation $chat, string $question): array
@@ -126,7 +161,8 @@ final class TaxChatController
             'search' => $direct ? 'prohibited' : 'sometimes|string|max:32768',
             'confirmed' => $direct ? 'prohibited' : 'accepted',
             'fingerprint' => $direct ? 'prohibited' : 'required|string|size:64',
-        ]);
+            'documents_confirmed' => $direct || ! $request->has('documents') ? 'prohibited' : 'accepted',
+        ] + ($direct ? ['documents' => 'prohibited'] : self::DOCUMENT_RULES));
         $chat = $values['conversation'] ? $workspace->find($values['conversation']) : null;
         $scope = $values['scope'] ?? $chat?->scope ?? 'general';
         abort_if($chat && ($chat->scope !== $scope || $chat->archived), 403);
@@ -141,11 +177,19 @@ final class TaxChatController
         } else {
             $context = new ChatContext($workspace, $scope, $question, $chat);
         }
-        if (isset($values['fingerprint'])) {
-            abort_unless(hash_equals($context->fingerprint($workspace, $scope), $values['fingerprint']), 409);
+        $packet = null;
+        if (! $direct) {
+            $hash = $context->fingerprint($workspace, $scope);
+            if (isset($values['documents'])) {
+                $documents = ChatDocuments::forContext($workspace, $context);
+                abort_unless($documents, 409);
+                $packet = $documents->prepare($values['documents'], $hash, $question, $chat);
+                $hash = $packet['fingerprint'];
+            }
+            abort_unless(hash_equals($hash, $values['fingerprint']), 409);
         }
 
-        return response()->stream(function () use ($workspace, $assistant, $chat, $question, $scope, $context) {
+        return response()->stream(function () use ($workspace, $assistant, $chat, $question, $scope, $context, $packet) {
             $output = static function (array $event): void {
                 echo json_encode($event, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)."\n";
                 if (! app()->runningUnitTests()) {
@@ -156,18 +200,24 @@ final class TaxChatController
                 }
             };
             try {
-                $output(['type' => 'start']);
+                $output(['type' => 'start', 'sources' => $context->links()]);
                 $answer = $assistant->answer($workspace->user, $context, $chat, $question, static function (string $delta) use ($output) {
                     $output(['type' => 'delta', 'text' => $delta]);
                     if (connection_aborted()) {
                         throw new RuntimeException('Koneksi ditutup.');
                     }
-                });
+                }, $packet['parts'] ?? []);
                 $answer = preg_replace_callback('/\[(S\d+)\]/', static fn ($m) => isset($context->data()[$m[1]]) ? $m[0] : '[rujukan tidak tersedia]', $answer);
+                $sources = $context->links($answer);
+                if ($packet && ! $sources) {
+                    // Keep the project available for follow-ups even when only files were cited.
+                    $sources = array_slice($context->links(), 0, 1, true);
+                }
+                $sources += ChatDocuments::citations($answer, $packet);
                 // Re-check the workspace and any existing conversation after the external call.
                 $current = new ChatWorkspace($workspace->user->fresh());
                 abort_unless($current->id === $workspace->id && $current->projectMap($scope) === $workspace->projectMap($scope), 409);
-                $saved = DB::transaction(function () use ($current, $chat, $question, $answer, $scope, $context) {
+                $saved = DB::transaction(function () use ($current, $chat, $question, $answer, $scope, $context, $sources) {
                     $record = $chat ? $current->find($chat->id, true) : $current->conversations()->make([
                         'workspace_id' => $current->id, 'user_id' => $current->user->id, 'scope' => $scope,
                         'title' => Str::limit(Str::squish($question), 64), 'pinned' => false, 'archived' => false, 'version' => 0,
@@ -177,7 +227,7 @@ final class TaxChatController
                     $record->version++;
                     $record->save();
                     $turn = $record->turns()->create(['question' => $question, 'answer' => $answer,
-                        'sources' => $context->links($answer), 'model' => config('services.openai.model')]);
+                        'sources' => $sources, 'model' => config('services.openai.model')]);
 
                     return ['chat' => $this->summary($record), 'turn' => $this->turn($turn)];
                 });

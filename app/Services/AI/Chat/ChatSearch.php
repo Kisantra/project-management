@@ -20,7 +20,7 @@ use RuntimeException;
 /** The model chooses filters. Only the application defines database operations. */
 final class ChatSearch
 {
-    private const ACTIONS = ['none', 'count', 'list', 'risks', 'detail'];
+    private const ACTIONS = ['none', 'count', 'list', 'risks', 'detail', 'departments'];
 
     private const STATUSES = ['all', 'open', 'active', 'not_started', 'done', 'closed'];
 
@@ -41,7 +41,7 @@ final class ChatSearch
                 'status' => 'all', 'due' => 'all', 'tax_year' => null];
         }
         $previous = $this->chat?->turns()->latest('id')->limit(2)->get(['question', 'sources']);
-        // An explicit prior source plus one sheet is already an unambiguous read.
+        // A request to explain a specific prior project or one sheet is an unambiguous read.
         // Do not let a new model call reinterpret "S2" as a project ID or the penalty sheet.
         $last = $previous?->first();
         if ($last && preg_match_all('/\bS([1-9]\d?)\b/i', $this->question, $codes) === 1) {
@@ -49,16 +49,20 @@ final class ChatSearch
             $source = $last->sources['S'.$ref]['url'] ?? '';
             $text = trim(str_ireplace($codes[0][0], '', $this->question), " []\t\n,.!?") ?: $last->question;
             $sheets = ChatFocus::sheets($text, null);
-            if ($ref <= self::LIMIT && str_starts_with($source, '/projects/') && count($sheets) === 1
-                && isset(WorkingPaper::SHEETS[$sheets[0]])) {
+            // An upload can belong to a project task even if there is no D-1 or B sheet.
+            $files = preg_match('/\b(?:berkas|file|dokumen|lampiran|unggahan|pdf|csv|excel|xlsx|gambar|pindaian)\b/iu', $text)
+                && ! preg_match('/\b(?:[A-Z]\s*[-–]\s*\d+|lembar B|indeks B)\b/iu', $text);
+            $explain = ! $sheets && preg_match('/\b(?:jelasin|jelaskan|detail|rincikan|uraikan|bahas)\b/iu', $text);
+            if ($ref <= self::LIMIT && str_starts_with($source, '/projects/')
+                && ($files || $explain || (count($sheets) === 1 && isset(WorkingPaper::SHEETS[$sheets[0]])))) {
                 preg_match('/\b(?:19|20)\d{2}\b/', $text, $year);
 
                 return ['action' => 'detail', 'keyword' => '', 'reference' => $ref, 'project_id' => null,
-                    'sheet' => $sheets[0], 'status' => 'all', 'due' => 'all', 'tax_year' => isset($year[0]) ? (int) $year[0] : null];
+                    'sheet' => $files ? 'auto' : ($sheets[0] ?? 'auto'), 'status' => 'all', 'due' => 'all', 'tax_year' => isset($year[0]) ? (int) $year[0] : null];
             }
         }
         $redactor = new ChatContext($this->workspace, 'auto');
-        $input = $redactor->redact([
+        $input = $redactor->calendar() + $redactor->redact([
             'sebelumnya' => $previous?->reverse()->pluck('question')->values()->all() ?? [],
             'kode_sumber_terakhir' => array_keys(array_filter($previous?->first()?->sources ?? [],
                 fn ($source) => str_starts_with($source['url'], '/projects/'))),
@@ -161,6 +165,11 @@ final class ChatSearch
     private function read(array $plan): ChatContext
     {
         $query = $this->query($plan);
+        if ($plan['action'] === 'departments') {
+            $ids = $query->pluck('id')->all();
+
+            return ChatContext::department($this->workspace, $ids);
+        }
         if ($plan['action'] === 'count') {
             $counts = (clone $query)->select('status')->selectRaw('COUNT(*) AS amount')
                 ->groupBy('status')->with('statusRecord')->get()
@@ -172,7 +181,7 @@ final class ChatSearch
         if ($total === 0) {
             return ChatContext::counts($this->workspace, [], []);
         }
-        if ($plan['due'] !== 'all') {
+        if ($plan['due'] !== 'all' || $plan['action'] === 'list') {
             $query->orderBy('due_date');
         }
         $ids = $query->orderBy('id')->limit(self::LIMIT)->pluck('id')->all();
@@ -236,17 +245,17 @@ final class ChatSearch
             $query->where(fn ($q) => $q->where('name', 'like', "%$term%")
                 ->orWhereHas('client', fn ($client) => $client->where('name', 'like', "%$term%")));
         }
-        if ($plan['status'] === 'open') {
+        if ($plan['status'] === 'open' || ($plan['status'] === 'all' && $plan['due'] === 'overdue')) {
             $query->whereDoesntHave('statusRecord', fn ($q) => $q->whereIn('category', ['done', 'closed']));
         } elseif ($plan['status'] !== 'all') {
             $query->whereHas('statusRecord', fn ($q) => $q->where('category', $plan['status']));
         }
-        $today = today()->toDateString();
+        $today = $this->workspace->today;
         match ($plan['due']) {
             'overdue' => $query->whereDate('due_date', '<', $today),
             'today' => $query->whereDate('due_date', $today),
-            'next7' => $query->whereDate('due_date', '>=', $today)->whereDate('due_date', '<=', today()->addDays(7)),
-            'upcoming' => $query->whereDate('due_date', '>=', $today),
+            'next7' => $query->whereDate('due_date', '>', $today)->whereDate('due_date', '<=', $today->addDays(7)),
+            'upcoming' => $query->whereDate('due_date', '>', $today),
             default => null,
         };
         if ($plan['tax_year'] || $plan['sheet'] !== 'auto') {

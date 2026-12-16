@@ -15,12 +15,14 @@ use App\Models\Sp2dkImport;
 use App\Models\User;
 use App\Services\AI\Sp2dkPdf;
 use App\Services\Projects\WorkingPaperSetup;
+use Dompdf\Cpdf;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Http\Client\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Role;
@@ -87,6 +89,43 @@ class Sp2dkWorkingPaperTest extends TestCase
                 ['type' => 'output_text', 'text' => json_encode($data)],
             ]]],
         ])]);
+    }
+
+    public function test_pdf_can_be_staged_read_and_previewed_locally_without_poppler(): void
+    {
+        $this->app->forgetInstance(Sp2dkPdf::class);
+        config(['services.openai.poppler_bin' => base_path('missing-poppler')]);
+        $panel = $this->stage()->assertHasNoErrors()->assertSet('stage', 'ready');
+        $draft = Sp2dkImport::findOrFail($panel->get('draftId'));
+        $this->assertSame(2, $draft->pages);
+        $response = $this->get(route('projects.sp2dk.page', [$this->project, $draft, 2]))
+            ->assertOk()->assertHeader('Content-Type', 'image/png');
+        $this->assertSame(1600, getimagesizefromstring($response->getContent())[1]);
+        $texts = app(Sp2dkPdf::class)->pageTexts($this->bytes);
+        $this->assertCount(2, $texts);
+        $this->assertStringContainsString('SIMULASI', $texts[0]);
+        $this->assertSame('', $texts[1]);
+        Http::assertNothingSent();
+    }
+
+    public function test_pdf_fallback_rejects_encrypted_damaged_and_oversized_documents(): void
+    {
+        config(['services.openai.poppler_bin' => base_path('missing-poppler')]);
+        $encrypted = new Cpdf;
+        $encrypted->setEncryption('private', 'owner');
+        $long = new Cpdf;
+        for ($i = 0; $i < Sp2dkPdf::MAX_PAGES; $i++) {
+            $long->newPage();
+        }
+        foreach ([$encrypted->output(), $long->output(), '%PDF-broken', '%PDF-'.str_repeat('x', 10 * 1024 * 1024)] as $bytes) {
+            try {
+                (new Sp2dkPdf)->pages($bytes);
+                $this->fail('Invalid PDF accepted.');
+            } catch (ValidationException $exception) {
+                $this->assertArrayHasKey('pdf', $exception->errors());
+            }
+        }
+        Http::assertNothingSent();
     }
 
     public function test_preview_then_analysis_then_confirm_creates_linked_drafts_only_once(): void

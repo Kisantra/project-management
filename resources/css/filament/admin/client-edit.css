@@ -1,0 +1,77 @@
+/* The edit workspace follows the available panel width as the sidebar opens. */
+.fi-resource-clients.fi-resource-edit-record-page > section { gap: 1.375rem; padding-block-start: 1.375rem; }
+.fi-resource-clients.fi-resource-edit-record-page #form { gap: 0; }
+.client-edit-sections {
+    container: edit-client / inline-size;
+    min-width: 0;
+}
+.client-edit-sections > .grid { gap: 1.25rem; }
+.client-edit-sections .fi-section {
+    background: var(--cp-paper);
+    border: 1px solid var(--cp-line);
+    box-shadow: none;
+    scroll-margin-block: 5rem;
+}
+.client-edit-sections .fi-section-header { padding: 1rem var(--cp-pad); }
+.client-edit-sections .fi-section-header-icon { color: var(--cp-accent); }
+.client-edit-sections .fi-section-header-heading { color: var(--cp-ink); font-size: 1.0625rem; font-weight: 750; }
+.client-edit-sections .fi-section-content-ctn { border-color: var(--cp-line); }
+.client-edit-sections .fi-section-content { padding: 1.25rem var(--cp-pad) var(--cp-pad); }
+.client-edit-sections .fi-section-content .fi-fo-component-ctn { gap: 1.125rem; }
+.client-edit-sections .fi-fo-field-wrp-label span { font-weight: 600; }
+.client-edit-sections .fi-fo-field-wrp { scroll-margin-block: 6rem; }
+.client-edit-sections .fi-fo-field-wrp-helper-text { font-size: .8125rem; color: var(--cp-muted); }
+.client-edit-sections .fi-fieldset { border: 0; padding: 0; }
+.client-edit-sections .fi-fieldset > legend { @apply sr-only; }
+.client-edit-pic .fi-btn-group:has([name="data.pic_is_self"]) {
+    width: 100%;
+    grid-auto-columns: minmax(0, 1fr);
+}
+.client-edit-account {
+    display: flex;
+    gap: .625rem;
+    padding: .875rem 1rem;
+    border-radius: .625rem;
+    background: var(--cp-soft);
+    font-size: .84375rem;
+    line-height: 1.55;
+    color: var(--cp-muted);
+}
+.client-edit-account > svg { flex: none; width: 1.125rem; margin-top: .125rem; color: var(--cp-accent); align-self: flex-start; }
+.client-edit-account strong { display: block; margin-bottom: .1875rem; font-weight: 700; color: var(--cp-ink); }
+.fi-resource-clients.fi-resource-edit-record-page #form > .fi-form-actions {
+    position: sticky;
+    bottom: 0;
+    z-index: 5;
+    margin-top: 1rem;
+    border-top: 1px solid rgb(var(--gray-200));
+    padding-block: .875rem;
+    background: white;
+}
+.dark .fi-resource-clients.fi-resource-edit-record-page #form > .fi-form-actions { background: rgb(var(--gray-950)); border-color: rgb(var(--gray-700)); }
+.fi-resource-clients.fi-resource-edit-record-page #form > .fi-form-actions > .fi-ac {
+    flex-direction: row-reverse;
+    justify-content: flex-start;
+    gap: .75rem;
+}
+@container edit-client (min-width: 49rem) {
+    .client-edit-profile .fi-section-content > .grid:has(.client-edit-pic) {
+        grid-template-columns: minmax(0, 1.6fr) minmax(17.5rem, 1fr);
+        gap: 0;
+    }
+    .client-edit-profile .fi-section-content > .grid:has(.client-edit-pic) > div {
+        grid-column: auto;
+        min-width: 0;
+    }
+    .client-edit-profile .fi-section-content > .grid:has(.client-edit-pic) > div:first-child {
+        padding-inline-end: var(--cp-pad);
+    }
+    .client-edit-pic { height: 100%; border-inline-start: 1px solid var(--cp-line); padding-inline-start: var(--cp-pad); }
+}
+@container edit-client (max-width: 48.99rem) {
+    .client-edit-pic { border-top: 1px solid var(--cp-line); padding-top: 1.25rem; }
+}
+@container edit-client (max-width: 35rem) {
+    .client-edit-sections .fi-section-content .fi-fo-component-ctn { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+    .client-edit-sections .fi-section-content .fi-fo-component-ctn > * { grid-column: 1 / -1; }
+}

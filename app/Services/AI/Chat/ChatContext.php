@@ -10,6 +10,7 @@ use App\Models\WorkingPaper;
 use App\Services\AI\WorkingPaperContext;
 use App\Services\Projects\RiskPaper;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 
 final class ChatContext
@@ -26,7 +27,7 @@ final class ChatContext
 
     private bool $showMatches = false;
 
-    public function __construct(ChatWorkspace $workspace, string $scope, string $question = '', ?TaxConversation $chat = null, ?int $taxYear = null)
+    public function __construct(private readonly ChatWorkspace $workspace, string $scope, string $question = '', ?TaxConversation $chat = null, ?int $taxYear = null)
     {
         $projects = $workspace->selected($scope);
         $option = $workspace->options[$scope];
@@ -40,6 +41,11 @@ final class ChatContext
         }
         $focus = str_starts_with($scope, 'project:') ? ChatFocus::sheets($question, $chat) : [];
         $portfolio = ! isset($option['project']);
+        if ($portfolio && ChatFocus::departmentActivity($question)) {
+            $this->activity($projects->sortBy('due_date'));
+
+            return;
+        }
         if ($portfolio && ChatFocus::projectCount($question)) {
             $this->data['S1'] = ['jumlah_proyek' => $projects->count(), 'jumlah_per_status' => $projects->countBy('status_label')->all()];
             $this->links['S1'] = ['label' => 'Jumlah proyek per status', 'url' => '/projects'];
@@ -63,8 +69,7 @@ final class ChatContext
             ->get()->groupBy('project_id');
         foreach ($projects as $project) {
             $sheets = WorkingPaper::inWorkspaceOrder($records->get($project->id, collect()));
-            $overview = [
-                'status' => $project->status_label, 'tenggat_proyek' => $project->due_date?->toDateString(),
+            $overview = $this->overview($project) + [
                 'lembar' => $project->workingPapers->mapWithKeys(fn ($p) => [$p->index_code => WorkingPaper::STATUSES[$p->status] ?? $p->status])->all(),
             ];
             if ($portfolio && ($risk = $sheets->get('X'))) {
@@ -72,6 +77,9 @@ final class ChatContext
                 $overview['X-1'] = $risk->visibleRevision(null)?->snapshot['totals'] ?? RiskPaper::totals($risk->riskItems->toArray());
             }
             if (! isset($option['sheet']) && (! $focus || $sheets->isEmpty() || in_array('overview', $focus, true))) {
+                if (! $portfolio && (! $focus || preg_match('/\b(?:progres|progress|kemajuan|tahap|tugas|detail|rinci|jelaskan|jelasin)\b/iu', $question))) {
+                    $overview['progres'] = ProjectProgress::summary($project, $workspace->user);
+                }
                 $this->add($project, null, $overview);
             }
             if (! $portfolio) {
@@ -96,16 +104,20 @@ final class ChatContext
         // Automatic history can contain questions about several clients.
         $context->clients = $workspace->projects->pluck('client.name', 'client_id')->all();
         $context->finish();
-        if (count($context->data) === 1) {
-            $key = 'S'.($reference ?? 1);
-            $context->data = [$key => $context->data['S1']];
-            $context->links = [$key => $context->links['S1']];
-            $context->showMatches = true;
+        $context->showMatches = count($context->data) === 1;
+        // Keep the chosen project code even when its overview is followed by several sheets.
+        if ($reference > 1 && ($context->showMatches || str_ends_with($context->links['S1']['url'] ?? '', '#ringkasan'))) {
+            $key = 'S'.$reference;
+            $codes = array_map(static fn ($code) => match ($code) {
+                'S1' => $key, $key => 'S1', default => $code,
+            }, array_keys($context->data));
+            $context->data = array_combine($codes, $context->data);
+            $context->links = array_combine($codes, $context->links);
         }
         $project = $workspace->selected($scope)->sole();
         foreach ($context->links as $code => $link) {
             if (str_contains($link['url'], '?lembar=')) {
-                $context->links[$code]['label'] = $project->name.' · '.$link['label'];
+                $context->links[$code]['label'] = $workspace->projectLabel($project).' · '.$link['label'];
             }
         }
 
@@ -138,7 +150,7 @@ final class ChatContext
         }
         foreach ($ids as $index => $id) {
             $project = $workspace->projects->get($id);
-            $value = ['status' => $project->status_label, 'tenggat_proyek' => $project->due_date?->toDateString()];
+            $value = $context->overview($project);
             if ($index === 0) {
                 $value['hasil_pencarian'] = ['ditemukan' => $total, 'ditampilkan' => count($ids),
                     'perlu_pilihan' => $plan['action'] === 'detail'];
@@ -152,6 +164,69 @@ final class ChatContext
         $context->finish();
 
         return $context;
+    }
+
+    public static function department(ChatWorkspace $workspace, array $ids): self
+    {
+        if (! $ids) {
+            return self::counts($workspace, [], []);
+        }
+        $context = new self($workspace, 'auto');
+        $context->activity($workspace->projects->only($ids)->sortBy('due_date'));
+
+        return $context;
+    }
+
+    /** A workspace only covers one department. Count the entire authorized set before selecting examples. */
+    private function activity(Collection $projects): void
+    {
+        $this->showMatches = true;
+        $this->projectMap = $projects->pluck('client_id', 'id')->all();
+        $open = $projects->filter(fn (Project $project) => $project->isActive());
+        $days = $open->map(fn (Project $project) => $project->daysUntilDue($this->workspace->today));
+        $examples = $open->take(ChatSearch::LIMIT);
+        foreach ($examples as $project) {
+            $this->add($project, null, $this->overview($project));
+        }
+        $key = 'S'.(count($this->data) + 1);
+        $this->links[$key] = ['label' => $projects->first()->department()->value('name'), 'url' => '/projects', 'kind' => 'department'];
+        $this->data[$key] = ['rekap_departemen' => [
+            'cakupan' => 'Satu departemen di workspace aktif, sesuai izin dan filter',
+            'jumlah_proyek' => $projects->count(),
+            'jumlah_per_status' => $projects->countBy('status_label')->all(),
+            'sedang_dikerjakan' => $projects->where('statusRecord.category', 'active')->count(),
+            'belum_mulai' => $projects->where('statusRecord.category', 'not_started')->count(),
+            'terbuka' => $open->count(),
+            'terbuka_lewat_tenggat' => $days->filter(fn ($d) => $d < 0)->count(),
+            'terbuka_hari_ini' => $days->filter(fn ($d) => $d === 0)->count(),
+            'terbuka_akan_datang' => $days->filter(fn ($d) => $d > 0)->count(),
+            'contoh_proyek_terbuka' => $examples->count(),
+        ]];
+        $this->finish();
+    }
+
+    public function calendar(): array
+    {
+        $today = $this->workspace->today;
+
+        return ['tanggal_acuan' => $today->toDateString(), 'zona_waktu' => $today->timezoneName];
+    }
+
+    private function overview(Project $project): array
+    {
+        $days = $project->daysUntilDue($this->workspace->today);
+
+        return [
+            'status' => $project->status_label,
+            'tenggat_proyek' => $project->due_date?->toDateString(),
+            'status_tenggat' => match (true) {
+                ! $project->isActive() => 'Proyek selesai atau ditutup',
+                $days === null => 'Tanpa tenggat',
+                $days < 0 => 'Lewat '.abs($days).' hari',
+                $days === 0 => 'Hari ini',
+                default => $days.' hari lagi',
+            },
+        ];
     }
 
     public function projectMap(): array
@@ -172,9 +247,13 @@ final class ChatContext
         $key = 'S'.(count($this->data) + 1);
         $this->data[$key] = $data;
         $this->links[$key] = [
-            'label' => $code ? $data['lembar'] : $project->name,
+            'label' => $code ? $data['lembar'] : $this->workspace->projectLabel($project),
             'url' => '/projects/'.$project->id.($code ? '?lembar='.$code.'#kertas-kerja' : '#ringkasan'),
         ];
+        if (! $code && $project->due_date) {
+            // Preserve the server's calculation alongside the answer, even when reopened later.
+            $this->links[$key]['deadline'] = $project->due_date->locale('id')->translatedFormat('j M Y').' · '.$data['status_tenggat'];
+        }
     }
 
     /** Only allow listed facts. Never pass file metadata, internal notes or complete snapshots. */
@@ -253,9 +332,9 @@ final class ChatContext
         return $this->data;
     }
 
-    public function links(string $answer): array
+    public function links(?string $answer = null): array
     {
-        if ($this->showMatches) {
+        if ($answer === null || $this->showMatches) {
             return $this->links;
         }
         preg_match_all('/\[(S\d+)\]/', $answer, $matches);
@@ -266,6 +345,6 @@ final class ChatContext
     public function fingerprint(ChatWorkspace $workspace, string $scope): string
     {
         return hash_hmac('sha256', serialize([$workspace->id, $workspace->user->id, $scope, $workspace->projectMap($scope),
-            $this->projectMap, $this->data, $this->versions, $this->links, config('services.openai.model')]), config('app.key'));
+            $this->calendar(), $this->projectMap, $this->data, $this->versions, $this->links, config('services.openai.model')]), config('app.key'));
     }
 }

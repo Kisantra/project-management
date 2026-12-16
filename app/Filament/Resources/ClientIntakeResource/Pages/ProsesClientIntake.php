@@ -5,6 +5,7 @@ namespace App\Filament\Resources\ClientIntakeResource\Pages;
 use App\Filament\Resources\ClientIntakeResource;
 use App\Filament\Resources\ClientResource;
 use App\Filament\Resources\ProjectResource;
+use App\Http\Middleware\UseIndonesianLocale;
 use App\Livewire\Clients\IntakeContractPanel;
 use App\Models\AccountRepresentative;
 use App\Models\Client;
@@ -45,6 +46,8 @@ class ProsesClientIntake extends Page
     use InteractsWithRecord;
 
     protected static string $resource = ClientIntakeResource::class;
+
+    protected static string|array $routeMiddleware = [UseIndonesianLocale::class];
 
     protected static string $view = 'filament.resources.client-intake-resource.pages.proses-client-intake';
 
@@ -88,13 +91,11 @@ class ProsesClientIntake extends Page
         return $this->getIntake()->isPending() ? 'Cek & proses klien masuk' : 'Klien masuk';
     }
 
-    /** What CM is, in one line (the deal itself is in the summary card below). */
-    public function getSubheading(): string | Htmlable | null
+    public function getSubheading(): ?string
     {
-        return new HtmlString(
-            '<span class="kis-lead">Data deal dari <b>Client Management (CM)</b>, aplikasi tim marketing Kisantra. '
-            . 'Isian bertanda CM berasal dari sana; ubah bila perlu sebelum diproses.</span>'
-        );
+        return $this->getIntake()->isPending()
+            ? 'Tinjau data dari Client Management (CM).'
+            : 'Riwayat serah terima dari Client Management (CM).';
     }
 
     // ---------------------------------------------------------------------
@@ -106,96 +107,31 @@ class ProsesClientIntake extends Page
         $form->statePath('data');
 
         if (! $this->getIntake()->isPending()) {
-            return $form->schema([
-                $this->resultSection(),
-                ...$this->summarySections(),
-            ]);
+            return $form->schema([$this->resultSection()]);
         }
 
         return $form->schema([
             Forms\Components\Wizard::make([
                 Forms\Components\Wizard\Step::make('Cek')
-                    ->description('Data dari Client Management')
-                    ->icon('heroicon-o-magnifying-glass')
-                    ->schema([
-                        ...$this->summarySections(),
-                        $this->clientChoiceSection(),
-                    ]),
+                    ->schema([$this->clientChoiceSection()]),
 
                 Forms\Components\Wizard\Step::make('Data klien')
-                    ->description('Rapikan sebelum disimpan')
-                    ->icon('heroicon-o-building-office-2')
                     ->schema($this->clientSchema()),
 
                 Forms\Components\Wizard\Step::make('Proyek')
-                    ->description('Proyek untuk layanan ini')
-                    ->icon('heroicon-o-clipboard-document')
                     ->schema([$this->projectFormGroup = $this->projectGroup()])
                     // Daftar lampiran baru diambil saat menuju langkah Dokumen.
                     ->afterValidation(fn () => $this->loadCmDocuments()),
 
                 Forms\Components\Wizard\Step::make('Dokumen')
-                    ->description('Salin dari Client Management')
-                    ->icon('heroicon-o-paper-clip')
                     ->schema($this->documentSchema()),
             ])
-                ->previousAction(fn (Forms\Components\Actions\Action $action) => $action->label('Kembali'))
-                ->nextAction(fn (Forms\Components\Actions\Action $action) => $action->label('Lanjut'))
+                ->label('Tahapan pemrosesan klien')
+                ->previousAction(fn (Forms\Components\Actions\Action $action) => $action->label('Kembali')->icon('heroicon-m-arrow-left'))
+                ->nextAction(fn (Forms\Components\Actions\Action $action) => $action->label('Lanjut')->icon('heroicon-m-arrow-right'))
+                ->cancelAction('Data disimpan pada langkah terakhir.')
                 ->submitAction($this->submitButton()),
         ]);
-    }
-
-    /** @return array<Forms\Components\Section> */
-    protected function summarySections(): array
-    {
-        $intake = $this->getIntake();
-        $value = fn (mixed $value) => filled($value) ? (string) $value : '—';
-
-        $contact = collect([
-            $intake->sent('contact.name'),
-            $intake->sent('contact.position'),
-            $intake->sent('contact.phone'),
-            $intake->sent('contact.email'),
-        ])->filter()->implode(' · ');
-
-        return [
-            Forms\Components\Section::make('Data dari Client Management')
-                ->description('Hanya dibaca. Datanya bisa diubah di langkah Data klien.')
-                ->icon('heroicon-o-inbox-arrow-down')
-                ->columns(['default' => 1, 'md' => 2, 'xl' => 3])
-                ->schema([
-                    Forms\Components\Placeholder::make('cm_name')->label('Nama')->content($intake->name),
-                    Forms\Components\Placeholder::make('cm_entity')->label('Bentuk usaha')
-                        ->content($value(collect([$intake->entity, $intake->sent('client_type')])->filter()->implode(' · '))),
-                    Forms\Components\Placeholder::make('cm_npwp')->label('NPWP')->content($value($intake->sent('npwp'))),
-                    Forms\Components\Placeholder::make('cm_email')->label('Email')->content($value($intake->sent('email'))),
-                    Forms\Components\Placeholder::make('cm_contact')->label('Kontak')->content($value($contact)),
-                    Forms\Components\Placeholder::make('cm_address')->label('Alamat')->content($value($intake->sent('address'))),
-                    Forms\Components\Placeholder::make('cm_service')->label('Layanan')->content($value($intake->service)),
-                    Forms\Components\Placeholder::make('cm_value')->label('Nilai deal')->content($value(ClientIntake::formatRupiah($intake->deal_value))),
-                    Forms\Components\Placeholder::make('cm_owner')->label('PJ marketing')->content($value($intake->marketing_owner)),
-                    Forms\Components\Placeholder::make('cm_deal_at')->label('Tanggal Deal')
-                        ->content($value($intake->deal_at?->locale('id')->translatedFormat('j M Y'))),
-                    Forms\Components\Actions::make([
-                        Forms\Components\Actions\Action::make('open_lead')
-                            ->label('Lihat lead di Client Management')
-                            ->icon('heroicon-m-arrow-top-right-on-square')
-                            ->url($intake->lead_url, shouldOpenInNewTab: true)
-                            ->link(),
-                    ])->visible(filled($intake->lead_url))->columnSpanFull(),
-                ]),
-
-            Forms\Components\Section::make('Kontrak & lampiran dari Client Management')
-                ->icon('heroicon-o-document-text')
-                ->collapsible()
-                ->schema([
-                    // Komponen terpisah + lazy: CM yang lambat tidak menahan halaman,
-                    // dan signed URL (5 menit) diambil ulang setiap kali dibuka.
-                    Forms\Components\Livewire::make(IntakeContractPanel::class, ['cmLeadId' => $intake->cm_lead_id])
-                        ->key('cm-contract-' . $intake->id)
-                        ->lazy(),
-                ]),
-        ];
     }
 
     protected function clientChoiceSection(): Forms\Components\Section
@@ -203,26 +139,28 @@ class ProsesClientIntake extends Page
         $intake = $this->getIntake();
         $suggested = $intake->suggestedClient;
 
-        return Forms\Components\Section::make('Klien di PM')
-            ->icon('heroicon-o-users')
+        return Forms\Components\Section::make('Pilih klien untuk proyek ini')
+            ->extraAttributes(['class' => 'intake-choice'])
             ->schema([
                 Forms\Components\Placeholder::make('suggestion')
                     ->label('Saran pencocokan')
                     ->hiddenLabel()
                     ->visible($suggested !== null)
                     ->content(fn () => $suggested
-                        ? "Mungkin klien lama: {$suggested->name} (cocok dari " . ($intake->suggested_by === 'npwp' ? 'NPWP' : 'email') . ').'
+                        ? "Mungkin klien lama: {$suggested->name} (" . ($intake->suggested_by === 'npwp' ? 'NPWP' : 'email') . ' sama).'
                         : null),
 
                 Forms\Components\Radio::make('mode')
                     ->label('Proses deal ini sebagai')
+                    ->hiddenLabel()
+                    ->gridDirection('row')
                     ->options([
-                        'new' => 'Buat klien baru',
-                        'link' => 'Tautkan ke klien yang sudah ada',
+                        'new' => new HtmlString(svg('heroicon-o-user-plus')->toHtml() . 'Buat klien baru'),
+                        'link' => new HtmlString(svg('heroicon-o-link')->toHtml() . 'Tautkan ke klien yang sudah ada'),
                     ])
                     ->descriptions([
-                        'new' => 'Data dari Client Management menjadi klien baru di PM.',
-                        'link' => 'Deal ini untuk klien yang sudah ada; datanya bisa diperbarui di langkah berikutnya.',
+                        'new' => 'Isi profil dengan data dari CM.',
+                        'link' => 'Cari klien lalu perbarui profilnya.',
                     ])
                     ->required()
                     ->live()
@@ -243,6 +181,7 @@ class ProsesClientIntake extends Page
                     ->getOptionLabelUsing(fn ($value) => Client::find($value)?->name)
                     ->visible(fn (Get $get) => $get('mode') === 'link')
                     ->required(fn (Get $get) => $get('mode') === 'link')
+                    ->validationMessages(['required' => 'Pilih klien yang akan ditautkan.'])
                     ->live()
                     ->afterStateUpdated(fn (Get $get, Set $set) => $this->applyClientChoice($get, $set)),
             ]);
@@ -258,8 +197,8 @@ class ProsesClientIntake extends Page
                 ->label('Keterangan')
                 ->hiddenLabel()
                 ->content($linked
-                    ? "Memperbarui data klien {$linked->name}. Isian bertanda \"Di CM\" berbeda dengan data dari Client Management."
-                    : 'Klien baru, terisi dari Client Management. Isian bertanda CM berasal dari sana dan masih bisa diubah.'),
+                    ? "Perbarui data {$linked->name}. Tanda “Di CM” menunjukkan perbedaan dengan data tersimpan."
+                    : 'Periksa isian bertanda CM. Anda bisa mengubahnya sebelum menyimpan klien baru.'),
 
             Forms\Components\Group::make($this->clientSections())
                 ->statePath('client')
@@ -281,6 +220,13 @@ class ProsesClientIntake extends Page
         // syarat bawaan tetap berlaku: klien Pribadi yang ditandai "terdaftar sebagai
         // PIC" harus memilih PIC-nya.
         $picFields = ClientResource::picFields();
+        foreach ($picFields as $field) {
+            if ($field->getName() === 'pic_id') {
+                $field->placeholder('Pilih PIC')->helperText(fn (Get $get) => $get('client_type') === 'Pribadi'
+                    ? 'Pilih atau buat PIC untuk mengisi nama, NIK, dan kredensial.'
+                    : 'Opsional. Pilih PIC yang terdaftar atau buat PIC baru.');
+            }
+        }
 
         $contractLabels = [
             'ppn_contract' => 'PPN',
@@ -299,6 +245,8 @@ class ProsesClientIntake extends Page
                     $this->cmHint(
                         ClientResource::clientTypeField()
                             ->label('Jenis klien')
+                            ->columnSpan(1)
+                            ->helperText(null)
                             // Setelah reset bawaan, isi lagi saran sub tipe dari bentuk usaha di CM.
                             ->afterStateUpdated(function (Set $set, ?string $state) use ($entitySubtype) {
                                 if ($state === 'Badan' && $entitySubtype) {
@@ -308,29 +256,39 @@ class ProsesClientIntake extends Page
                         'client_type',
                         $linked?->client_type,
                     ),
-                    ClientResource::clientSubtypeField(),
-                    $this->cmHint(ClientResource::nameField()->label('Nama klien'), 'name', $linked?->name),
+                    ClientResource::clientSubtypeField()->columnSpan(1),
+                    $this->cmHint(ClientResource::nameField()->label('Nama klien')->validationMessages([
+                        'required' => 'Masukkan nama klien.',
+                        'unique' => 'Nama ini sudah terdaftar. Kembali ke langkah Cek untuk menautkan klien tersebut.',
+                    ]), 'name', $linked?->name),
                     $this->cmHint(
-                        ClientResource::npwpField()->required(),
+                        ClientResource::npwpField()->required()->validationMessages(['required' => 'Masukkan NPWP klien.']),
                         'npwp',
                         $linked?->NPWP,
                         fn ($value) => ClientIntakeService::normalizeNpwp($value),
                     ),
-                    $this->cmHint(ClientResource::emailField()->label('Email'), 'email', $linked?->email),
-                    ClientResource::statusField()->label('Status klien'),
+                    $this->cmHint(ClientResource::emailField()->label('Email')->validationMessages([
+                        'email' => 'Periksa format email klien.',
+                        'unique' => 'Email ini sudah terdaftar pada klien lain.',
+                    ]), 'email', $linked?->email),
+                    ClientResource::statusField()->label('Status klien')->options(['Active' => 'Aktif', 'Inactive' => 'Tidak aktif']),
                     $this->cmHint(ClientResource::addressField()->label('Alamat'), 'address', $linked?->adress),
                 ]),
 
             Forms\Components\Section::make('Data pajak')
-                ->description('Tidak ada di Client Management.')
+                ->description('Lengkapi data pajak yang belum tersedia di CM.')
                 ->icon('heroicon-o-document-text')
                 ->columns(2)
                 ->schema([
-                    ClientResource::pkpStatusField(),
-                    ClientResource::kluField(),
+                    ClientResource::pkpStatusField()->columnSpan(1)
+                        ->helperText(fn (Get $get) => $get('pkp_status') === 'PKP'
+                            ? 'Klien dapat membuat faktur pajak dan memungut PPN.'
+                            : 'Kontrak PPN otomatis nonaktif untuk klien Non-PKP.'),
+                    ClientResource::kluField()->helperText('Kode Klasifikasi Lapangan Usaha sesuai data DJP.'),
                     ClientResource::accountRepresentativeField()
                         ->label('Account Representative (AR)')
-                        ->helperText('Opsional. KPP klien mengikuti AR yang dipilih.')
+                        ->placeholder('Pilih AR')
+                        ->helperText('Opsional. KPP mengikuti AR yang dipilih.')
                         ->live(),
                     Forms\Components\Placeholder::make('kpp_display')
                         ->label('KPP')
@@ -344,18 +302,18 @@ class ProsesClientIntake extends Page
                 ->columns(2)
                 ->schema([
                     ...$picFields,
-                    ClientResource::groupField()->label('Grup klien'),
+                    ClientResource::groupField()->label('Grup klien')->helperText('Opsional. Pilih jika klien tergabung dalam grup.'),
                 ]),
 
             Forms\Components\Section::make('Kontrak layanan')
                 ->description(filled($service)
-                    ? "Layanan yang di-deal: {$service}. " . (ClientIntakeService::suggestedContracts($service)
-                        ? 'Toggle yang sesuai sudah dinyalakan sebagai saran.'
-                        : 'Tidak ada toggle yang cocok otomatis; pilih manual.')
+                    ? "Layanan dari CM untuk klien ini adalah {$service}. " . (ClientIntakeService::suggestedContracts($service)
+                        ? 'Periksa kontrak yang dipilih otomatis.'
+                        : 'Pilih kontrak yang sesuai.')
                     : null)
                 ->icon('heroicon-o-document-check')
                 ->schema([
-                    Forms\Components\Grid::make(['default' => 1, 'sm' => 2, 'xl' => 4])->schema(array_map(
+                    Forms\Components\Grid::make(['default' => 1, 'sm' => 2])->schema(array_map(
                         fn (Forms\Components\Toggle $toggle) => $toggle->label($contractLabels[$toggle->getName()] ?? $toggle->getLabel()),
                         ClientResource::contractToggles(),
                     )),
@@ -374,12 +332,13 @@ class ProsesClientIntake extends Page
             : Forms\Components\TextInput::make($name)->label($label)->tel()->maxLength(50);
 
         return Forms\Components\Section::make('Kontak utama')
-            ->description('Disimpan sebagai kontak bertipe utama. Nomor seluler dari Client Management masuk ke HP/WhatsApp.')
+            ->description('Nomor seluler dari CM masuk ke kolom HP/WhatsApp.')
             ->icon('heroicon-o-user')
             ->statePath('contact')
             ->columns(2)
             ->schema([
-                $this->cmHint(Forms\Components\TextInput::make('name')->label('Nama')->required()->maxLength(255), 'contact.name', $primary?->name),
+                $this->cmHint(Forms\Components\TextInput::make('name')->label('Nama')->required()->maxLength(255)
+                    ->validationMessages(['required' => 'Masukkan nama kontak utama.']), 'contact.name', $primary?->name),
                 $this->cmHint(Forms\Components\TextInput::make('position')->label('Jabatan')->maxLength(255), 'contact.position', $primary?->position),
                 $this->cmHint(Forms\Components\TextInput::make('email')->label('Email')->email()->maxLength(255), 'contact.email', $primary?->email),
                 $phoneField('phone', 'Telepon'),
@@ -401,32 +360,35 @@ class ProsesClientIntake extends Page
             'description' => 'Deskripsi',
         ];
 
-        $details = array_map(
-            fn (Field $field) => isset($labels[$field->getName()]) ? $field->label($labels[$field->getName()]) : $field,
-            [ProjectResource::projectNameField(), ...ProjectResource::projectDetailFields($users)],
-        );
-
+        $details = [ProjectResource::projectNameField(), ...ProjectResource::projectDetailFields($users)];
         foreach ($details as $field) {
+            if (isset($labels[$field->getName()])) {
+                $field->label($labels[$field->getName()])->validationMessages(['required' => ':attribute wajib diisi.']);
+            }
+            if (in_array($field->getName(), ['pic_id', 'department_id'], true)) {
+                $field->columnSpan(1);
+            }
             if ($field->getName() === 'pic_id') {
-                $field->helperText('Project Manager, Direktur, atau Super Admin dari tim klien.');
+                $field->helperText('Pilih manajer proyek, direktur, atau super-admin dari tim klien.');
             }
         }
 
         return Forms\Components\Group::make([
             Forms\Components\Section::make('Proyek')
-                ->description('Field yang sama dengan form Create Project. Nilai deal dari Client Management dicatat di deskripsi karena proyek tidak punya kolom nilai.')
+                ->extraAttributes(['class' => 'intake-project'])
+                ->description($this->getIntake()->deal_value !== null ? 'Nilai deal dari CM sudah dicantumkan di deskripsi proyek.' : null)
                 ->icon('heroicon-o-clipboard-document')
-                ->columns(4)
+                ->columns(2)
                 ->schema($details),
 
             Forms\Components\Section::make('Tahapan proyek')
-                ->description('Terisi otomatis dari SOP yang dipilih, sama seperti form Create Project.')
+                ->description('Pilihan SOP mengisi tahapan, tugas, dan dokumen wajib.')
                 ->icon('heroicon-o-squares-plus')
                 ->collapsible()
                 ->schema([ProjectResource::projectStepsRepeater()->label('Tahapan')->addActionLabel('Tambah tahapan')]),
 
             Forms\Components\Section::make('Anggota proyek')
-                ->description('Direktur dan super-admin selalu ditambahkan otomatis, sama seperti membuat proyek manual.')
+                ->description('Direktur dan super-admin otomatis menjadi anggota.')
                 ->icon('heroicon-o-users')
                 ->collapsible()
                 ->schema([ProjectResource::projectMembersRepeater($users)->addActionLabel('Tambah anggota')]),
@@ -445,11 +407,12 @@ class ProsesClientIntake extends Page
             Forms\Components\Placeholder::make('documents_intro')
                 ->label('Keterangan')
                 ->hiddenLabel()
-                ->content("Dokumen yang dicentang diunduh dari Client Management saat tombol \"{$submitLabel}\" ditekan, lalu disimpan sebagai dokumen tambahan klien di PM. Kontrak juga dipasang sebagai dokumen kontrak klien bila klien belum punya."),
+                ->content("Saat Anda memilih “{$submitLabel}”, berkas yang dicentang akan disalin ke dokumen tambahan klien. Jika klien belum memiliki kontrak, kontrak pertama akan digunakan."),
 
             Forms\Components\Placeholder::make('documents_error')
                 ->label('Status dokumen')
                 ->hiddenLabel()
+                ->extraAttributes(['class' => 'intake-doc-error', 'role' => 'alert'])
                 ->visible(fn () => $this->cmDocumentsError !== null)
                 ->content(fn () => $this->cmDocumentsError),
 
@@ -461,6 +424,8 @@ class ProsesClientIntake extends Page
 
             Forms\Components\CheckboxList::make('documents')
                 ->label('Dokumen yang disalin')
+                ->gridDirection('row')
+                ->extraAttributes(['class' => 'intake-files'])
                 ->options(fn () => collect($this->cmDocuments)->mapWithKeys(fn (array $doc) => [$doc['id'] => $doc['name']])->all())
                 ->descriptions(fn () => collect($this->cmDocuments)->mapWithKeys(fn (array $doc) => [
                     $doc['id'] => collect([
@@ -470,6 +435,8 @@ class ProsesClientIntake extends Page
                     ])->filter()->implode(' · '),
                 ])->all())
                 ->bulkToggleable()
+                ->selectAllAction(fn ($action) => $action->label('Pilih semua'))
+                ->deselectAllAction(fn ($action) => $action->label('Batalkan semua pilihan'))
                 ->visible(fn () => $this->cmDocuments !== []),
 
             Forms\Components\Actions::make([
@@ -495,6 +462,7 @@ class ProsesClientIntake extends Page
         };
 
         return Forms\Components\Section::make($intake->isCompleted() ? 'Sudah diproses' : 'Tidak diproses')
+            ->extraAttributes(['class' => 'intake-result'])
             ->icon($intake->isCompleted() ? 'heroicon-o-check-circle' : 'heroicon-o-x-circle')
             ->columns(['default' => 1, 'md' => 2])
             ->schema($intake->isCompleted() ? [
@@ -511,9 +479,12 @@ class ProsesClientIntake extends Page
                         ? $link(ProjectResource::getUrl('view', ['record' => $intake->project]), $intake->project->name)
                         : 'Proyek sudah dihapus'),
                 Forms\Components\Placeholder::make('result_handoff')->label('Kabar ke Client Management')
+                    ->columnSpanFull()
+                    ->extraAttributes(['class' => filled($intake->handoff_error) ? 'intake-doc-error' : ''])
                     ->content($handoff),
             ] : [
                 Forms\Components\Placeholder::make('result_withdrawn')->label('Keterangan')->hiddenLabel()
+                    ->columnSpanFull()
                     ->content('Deal ini dibatalkan di Client Management sebelum diproses, jadi tidak ada klien atau proyek yang dibuat. Bila lead kembali ke Deal, data ini muncul lagi di tab Menunggu dicek.'),
             ]);
     }
@@ -623,7 +594,7 @@ class ProsesClientIntake extends Page
         return [
             'name' => trim(($intake->service ?: $intake->name) . ' ' . $year),
             'pic_id' => null,
-            'department_id' => auth()->user()?->department_id,
+            'department_id' => auth()->user()?->activeWorkspace()?->department_id,
             'type' => $this->suggestedProjectType($intake->service),
             'priority' => 'normal',
             'sop_id' => null,
@@ -714,7 +685,7 @@ class ProsesClientIntake extends Page
         }
 
         return $field->hint('Di CM: ' . Str::limit((string) $sent, 40))
-            ->hintColor('warning')
+            ->hintColor('primary')
             ->hintIcon('heroicon-m-arrows-right-left', tooltip: "Client Management (aplikasi tim marketing) mencatat: {$sent}");
     }
 
@@ -920,10 +891,17 @@ class ProsesClientIntake extends Page
     protected function getHeaderActions(): array
     {
         return [
+            Action::make('open_lead')
+                ->label('Lihat lead di CM')
+                ->icon('heroicon-m-arrow-top-right-on-square')
+                ->color('gray')
+                ->visible(fn () => filled($this->getIntake()->lead_url))
+                ->url(fn () => $this->getIntake()->lead_url, shouldOpenInNewTab: true),
+
             Action::make('resend_handoff')
                 ->label('Kirim ulang ke Client Management')
                 ->icon('heroicon-o-paper-airplane')
-                ->color('warning')
+                ->color('primary')
                 ->visible(fn () => ($intake = $this->getIntake())->isCompleted()
                     && ! $intake->isWithdrawn()
                     && $intake->handoff_sent_at === null)

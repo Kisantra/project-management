@@ -13,6 +13,8 @@
         <p class="text-sm text-gray-500 dark:text-gray-400">
             @if ($error)
                 Lampiran tidak tersedia
+            @elseif (empty($documents))
+                Belum ada lampiran
             @else
                 {{ count($documents) }} lampiran dari lead
             @endif
@@ -33,13 +35,11 @@
     </div>
 
     @if ($error)
-        <div class="flex gap-2 rounded-lg bg-warning-50 p-3 text-sm text-warning-800 ring-1 ring-warning-600/20 dark:bg-warning-400/10 dark:text-warning-300 dark:ring-warning-400/30">
+        <div class="intake-doc-error flex gap-2 text-sm" role="status">
             <x-filament::icon icon="heroicon-m-exclamation-triangle" class="mt-0.5 h-4 w-4 shrink-0" />
             <p>{{ $messages[$error] ?? $messages['unreachable'] }}</p>
         </div>
-    @elseif (empty($documents))
-        <p class="text-sm text-gray-500 dark:text-gray-400">Belum ada kontrak atau proposal yang dilampirkan di lead ini.</p>
-    @else
+    @elseif (count($documents))
         <ul class="divide-y divide-gray-100 overflow-hidden rounded-lg ring-1 ring-gray-950/5 dark:divide-white/5 dark:ring-white/10">
             @foreach ($documents as $document)
                 @php
@@ -57,7 +57,8 @@
                         wire:loading.attr="disabled"
                         @disabled(! $document['preview_url'])
                         @class([
-                            'flex w-full items-start gap-3 px-3 py-2.5 text-left text-sm transition hover:bg-gray-50 focus-visible:bg-gray-50 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60 dark:hover:bg-white/5',
+                            'intake-preview',
+                            'flex w-full items-start gap-3 px-3 py-2.5 text-left text-sm transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-60 dark:hover:bg-white/5',
                             'bg-primary-50 dark:bg-primary-400/10' => $isOpen,
                         ])
                         aria-pressed="{{ $isOpen ? 'true' : 'false' }}"

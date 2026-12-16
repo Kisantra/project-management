@@ -1,0 +1,252 @@
+/* Klien masuk / Cek & proses. Width follows the workspace, including when the sidebar is folded. */
+.intake-review {
+    container: intake-page / inline-size;
+    --review-pad: 1.375rem;
+    --review-line: 1px solid var(--tr-line);
+    color: var(--tr-ink);
+    overflow-wrap: anywhere;
+}
+.intake-review > section { gap: 1.375rem; padding-block: 1.375rem 2rem; }
+.intake-review .fi-header-subheading { margin-top: .25rem; font-size: .875rem; line-height: 1.5; font-weight: 500; color: var(--tr-ink-2); }
+.intake-review .fi-header > div:empty { display: none; }
+.intake-review .fi-breadcrumbs-item:not(:last-child) .fi-breadcrumbs-item-label {
+    max-width: 17rem;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+.intake-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(19.5rem, 33%);
+    grid-template-areas: "work deal";
+    align-items: start;
+    gap: 1.375rem;
+}
+.intake-work { grid-area: work; min-width: 0; container: intake-work / inline-size; }
+.intake-summary, .intake-contracts, .intake-work .fi-fo-wizard {
+    border: var(--review-line);
+    border-radius: .875rem;
+    box-shadow: none;
+    background: var(--tr-surface);
+}
+
+/* The source deal stays beside the editable fields for comparison. */
+.intake-summary {
+    grid-area: deal;
+    padding: 1.125rem var(--review-pad) 0;
+    font-size: .8125rem;
+    line-height: 1.5;
+    color: var(--tr-ink-2);
+    font-variant-numeric: tabular-nums;
+    background: var(--tr-wash);
+}
+.intake-summary__head, .intake-client, .intake-review summary {
+    display: flex;
+    align-items: center;
+    gap: .75rem;
+}
+.intake-summary__head {
+    flex-wrap: wrap;
+    gap: .375rem;
+    justify-content: space-between;
+    font-size: .75rem;
+    font-weight: 600;
+}
+.intake-client { margin: 1.25rem 0; font-weight: 600; }
+.intake-client h2 { color: var(--tr-ink); font-size: 1.0625rem; letter-spacing: -.02em; line-height: 1.35; font-weight: 800; }
+.intake-deal, .intake-facts { display: grid; gap: .75rem; padding-block: 1rem; border-top: var(--review-line); }
+.intake-summary dl > div { display: flex; justify-content: space-between; align-items: baseline; gap: .75rem; }
+.intake-summary dt { flex: none; font-weight: 500; }
+.intake-summary dd { text-align: right; font-weight: 700; color: var(--tr-ink); }
+.intake-deal dd { font-size: .875rem; }
+.intake-deal > div:last-child dd { font-size: 1.1875rem; font-weight: 800; letter-spacing: -.025em; }
+.intake-facts { gap: .625rem; }
+.intake-reference .intake-facts:first-of-type { padding-top: 0; border: 0; }
+.intake-facts .intake-stacked { flex-direction: column; gap: .1875rem; }
+.intake-stacked dd { text-align: left; font-weight: 600; }
+.intake-stacked span { display: block; }
+.intake-summary a { color: var(--tr-accent-ink); text-decoration: underline; text-underline-offset: 3px; }
+.intake-reference { border-top: var(--review-line); }
+.intake-review summary {
+    padding-block: 1rem;
+    cursor: pointer;
+    color: var(--tr-ink);
+    font-size: .875rem;
+    font-weight: 800;
+    list-style: none;
+}
+.intake-review summary::-webkit-details-marker { display: none; }
+.intake-review summary:hover { color: var(--tr-accent-ink); }
+.intake-review summary svg { width: 1.125rem; height: 1.125rem; flex: none; }
+.intake-review summary svg:last-child { margin-inline-start: auto; }
+.intake-review details[open] > summary svg:last-child { transform: rotate(180deg); }
+.intake-contracts { margin-top: 1.125rem; }
+.intake-contracts > summary { padding-inline: var(--review-pad); font-size: .9375rem; letter-spacing: -.01em; }
+.intake-contracts > div { padding: 1rem var(--review-pad) 1.25rem; border-top: var(--review-line); }
+.intake-contracts .intake-preview:focus-visible { outline: 2px solid var(--tr-accent); outline-offset: -2px; }
+.intake-contracts .intake-preview[aria-pressed="true"] svg { color: var(--tr-accent-ink); }
+.intake-contracts .intake-preview .font-medium { font-weight: 700; }
+.intake-contracts .intake-preview .text-xs { color: var(--tr-ink-2); }
+.intake-contracts .fi-link { color: var(--tr-accent-ink); }
+.intake-result.fi-section { padding: var(--review-pad); border: var(--review-line); box-shadow: none; }
+
+/* Keep Filament's validated navigation, including keyboard access to completed steps. */
+.intake-work .fi-fo-wizard-header {
+    grid-auto-flow: column;
+    grid-template-columns: auto auto auto max-content;
+    padding: 1.125rem var(--review-pad);
+    overflow: visible;
+    border-bottom: var(--review-line);
+}
+.intake-work .fi-fo-wizard-header-step {
+    align-items: center;
+    scroll-margin-top: 6rem;
+    border: 0;
+}
+.intake-work .fi-fo-wizard-header-step-separator { display: none; }
+.intake-work .fi-fo-wizard-header-step:not(:last-child)::after {
+    content: "";
+    height: 1px;
+    flex: 1;
+    margin-inline: .875rem;
+    background: var(--tr-line);
+}
+.intake-work .fi-fo-wizard-header-step-button { padding: 0; gap: .5rem; border-radius: .375rem; }
+.intake-work .fi-fo-wizard-header-step-icon-ctn {
+    width: 1.75rem;
+    height: 1.75rem;
+    border: var(--review-line);
+    background: var(--tr-wash);
+    color: var(--tr-ink-2);
+}
+.intake-work .fi-fo-wizard-header-step-indicator { color: inherit; font-size: .75rem; font-weight: 800; }
+.intake-work .fi-fo-wizard-header-step-label { font-size: .8125rem; font-weight: 700; color: var(--tr-ink-2); }
+.intake-work .fi-active .fi-fo-wizard-header-step-icon-ctn { background: rgb(var(--primary-600)); border-color: transparent; color: white; }
+.intake-work :is(.fi-active, .fi-completed) .fi-fo-wizard-header-step-label { color: var(--tr-accent-ink); font-weight: 800; }
+.intake-work .fi-completed .fi-fo-wizard-header-step-icon-ctn { background: var(--tr-accent-soft); border-color: transparent; }
+.intake-work .fi-completed svg.fi-fo-wizard-header-step-icon { color: var(--tr-accent-ink); width: 1rem; height: 1rem; }
+.intake-work .fi-completed button:hover { text-decoration: underline; }
+.intake-review :is(summary, .fi-fo-wizard-header-step-button, .fi-btn):focus-visible {
+    outline: 2px solid var(--tr-accent);
+    outline-offset: 3px;
+}
+.intake-work .fi-fo-wizard-step.fi-active { padding: var(--review-pad); }
+.intake-work .fi-fo-wizard > div:last-child {
+    padding: .9375rem var(--review-pad);
+    border-top: var(--review-line);
+    color: var(--tr-muted);
+    font-size: .78125rem;
+    line-height: 1.45;
+    font-weight: 600;
+    background: var(--tr-surface);
+    border-radius: 0 0 .875rem .875rem;
+}
+.intake-work .fi-fo-wizard:has(.fi-fo-wizard-header-step.fi-completed) > div:last-child {
+    position: sticky;
+    bottom: 0;
+    z-index: 5;
+}
+.intake-work .fi-fo-wizard-step :is(input, button, [contenteditable]) { scroll-margin-block: 6rem; }
+.intake-work .fi-fo-wizard .fi-btn { min-height: 2.375rem; padding-inline: 1rem; }
+.intake-work .fi-fo-wizard .fi-btn-icon { width: 1rem; height: 1rem; }
+
+/* Sections inside the wizard share one surface. Repeaters and nested editors keep their own controls. */
+.intake-work .fi-fo-wizard-step .fi-section:not(.fi-fo-repeater .fi-section) {
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+}
+.intake-work .fi-section-header { padding: 0 0 .875rem; }
+.intake-work .fi-section-header-heading { font-size: 1rem; font-weight: 800; letter-spacing: -.015em; color: var(--tr-ink); }
+.intake-work .fi-section-header-description, .intake-work .fi-fo-placeholder {
+    font-size: .8125rem;
+    line-height: 1.55;
+    color: var(--tr-ink-2);
+}
+.intake-work .fi-section-header-icon { width: 1.25rem; height: 1.25rem; color: var(--tr-muted); }
+.intake-work .fi-section-content-ctn { border: 0; }
+.intake-work .fi-section-content { padding: 0; }
+.intake-work .fi-section-content > .grid { gap: 1rem; }
+.intake-work .fi-fo-wizard-step .fi-section:not(.intake-choice, .intake-project, .fi-fo-repeater .fi-section) {
+    border-top: var(--review-line);
+    padding-top: 1.125rem;
+}
+.intake-work .fi-fo-wizard-step .fi-input-wrp { border-radius: .625rem; }
+.intake-work .fi-fo-field-wrp-label > span { font-weight: 700; }
+.intake-work .fi-fo-field-wrp-helper-text { font-size: .78125rem; line-height: 1.5; color: var(--tr-muted); }
+.intake-work .fi-fo-field-wrp-hint { min-width: 0; gap: .375rem; }
+.intake-work .fi-fo-field-wrp-hint-label { font-size: .75rem; font-weight: 700; color: var(--tr-accent-ink); }
+.intake-work .fi-fo-field-wrp-hint-icon { width: 1rem; height: 1rem; flex: none; color: var(--tr-accent-ink); }
+.intake-work input::placeholder, .intake-work .choices__placeholder { color: var(--tr-muted); opacity: 1; }
+.intake-work .intake-files { gap: 0; border: var(--review-line); border-radius: .625rem; }
+.intake-files > div + div { border-top: var(--review-line); }
+.intake-files label { padding: .75rem; align-items: start; cursor: pointer; }
+.intake-files label:hover { background: var(--tr-wash); }
+.intake-files label > div { min-width: 0; }
+.intake-files label span { font-weight: 700; }
+.intake-files .fi-fo-checkbox-list-option-description { font-size: .78125rem; color: var(--tr-ink-2); }
+.intake-work .intake-doc-error { color: var(--tr-red); }
+
+/* Each entire choice is a native radio label. */
+.intake-choice .fi-section-header { padding-bottom: 1.125rem; }
+.intake-choice .fi-section-header-heading { font-size: 1.125rem; letter-spacing: -.02em; }
+.intake-choice .fi-fo-radio { gap: .75rem; }
+.intake-choice .fi-fo-radio label {
+    position: relative;
+    align-items: center;
+    padding: 1rem 1.125rem 1rem 3.5rem;
+    border: 1px solid var(--tr-line);
+    border-radius: .75rem;
+    cursor: pointer;
+}
+.intake-choice .fi-fo-radio label:hover { background: var(--tr-wash); }
+.intake-choice .fi-fo-radio label:has(input:checked) {
+    background: var(--tr-accent-soft);
+    border-color: var(--tr-accent);
+}
+.intake-choice input[type=radio] { margin: 0 0 0 auto; order: 1; flex: none; width: 1.125rem; height: 1.125rem; cursor: pointer; }
+.intake-choice .fi-fo-radio label > div { gap: .1875rem; line-height: 1.45; }
+.intake-choice .fi-fo-radio label span { font-size: .9375rem; color: var(--tr-ink); font-weight: 800; letter-spacing: -.01em; }
+.intake-choice .fi-fo-radio input:checked + div span { color: var(--tr-accent-ink); }
+.intake-choice .fi-fo-radio svg { position: absolute; inset: 1.125rem auto auto 1.125rem; width: 1.375rem; height: 1.375rem; }
+.intake-choice .fi-fo-radio p { font-size: .8125rem; color: var(--tr-ink-2); }
+
+@media (min-height: 48rem) {
+    @container intake-page (width > 55rem) {
+        .intake-summary { position: sticky; top: 5rem; }
+    }
+}
+@container intake-page (max-width: 55rem) {
+    .intake-reference { --compact-deal: 1; }
+    .intake-layout { grid-template-areas: "deal" "work"; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+    .intake-client { margin-block: .875rem; }
+    .intake-deal { padding-block: .75rem; gap: .25rem; }
+    .intake-reference summary { padding-block: .75rem; }
+    .intake-review .fi-header { flex-wrap: wrap; }
+    .intake-review .fi-header > div:last-child { max-width: 100%; margin-top: 0; }
+}
+@container intake-work (max-width: 37rem) {
+    .intake-work .fi-fo-wizard-header { grid-template-columns: repeat(4, minmax(0, 1fr)); padding: .875rem .25rem; }
+    .intake-work .fi-fo-wizard-header-step { justify-content: center; }
+    .intake-work .fi-fo-wizard-header-step:not(:last-child)::after { position: absolute; top: .875rem; width: calc(100% - 2.625rem); left: calc(50% + 1.3125rem); margin: 0; }
+    .intake-work .fi-fo-wizard-header-step-button { flex-direction: column; gap: .25rem; text-align: center; }
+    .intake-work .fi-fo-wizard-header-step-label { font-size: .75rem; }
+    .intake-work .fi-section-content > .grid { grid-template-columns: minmax(0, 1fr); }
+    .intake-work .fi-section-content > .grid > * { grid-column: 1 / -1; }
+    .intake-work .fi-fo-wizard > div:last-child { flex-wrap: wrap; gap: .625rem; }
+    .intake-work .fi-fo-wizard > div:last-child > span:nth-child(2) { flex: 1; }
+    .intake-work .fi-fo-wizard > div:last-child .fi-btn { padding-inline: .75rem; min-height: 2.75rem; }
+}
+@container intake-page (max-width: 37rem) {
+    .intake-review > section { --review-pad: 1rem; gap: 1rem; padding-top: 1rem; }
+    .intake-review .fi-header { gap: .5rem; }
+    .intake-review .fi-header-heading { font-size: 1.25rem; line-height: 1.3; }
+    .intake-review .fi-header-subheading { font-size: .8125rem; }
+    .intake-summary { padding-top: .75rem; }
+    .intake-choice .fi-fo-radio label { padding: .75rem; }
+    .intake-choice .fi-fo-radio svg { display: none; }
+    .intake-choice .fi-section-header-heading { font-size: 1rem; }
+    .intake-choice .fi-fo-radio label span { font-size: .875rem; }
+    .intake-choice .fi-section-header { padding-bottom: .875rem; }
+    .intake-work .fi-fo-wizard > div:last-child { padding-block: .75rem; }
+}

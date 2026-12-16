@@ -10,7 +10,8 @@
             historyOpen: false, docked: false, collapsed: true, narrow: false,
             overlay: '', filter: '', group: '', selected: null, newTitle: '', draft: '', error: '',
             context: null, review: false, pending: '', partial: '', unfinished: false, copied: null,
-            wide: false, stick: true, resize: null, renderMarkdown: null,
+            attached: [], fileIds: [], fileFilter: '', fileError: '', fileApproval: false, fileQuestion: '', fileProject: false,
+            wide: false, stick: true, resize: null, renderMarkdown: null, copyAnswer: null, partialSources: null,
             init() {
                 try { this.review = localStorage.getItem(preference) === 'true' } catch {}
                 this.$watch('review', value => {
@@ -79,6 +80,7 @@
                         url ? import(url).catch(() => null) : null,
                     ])
                     this.renderMarkdown = renderer?.renderAnswer
+                    this.copyAnswer = renderer?.copyAnswer
                     this.scopes = data.scopes
                     this.history = data.history
                     const params = new URL(location.href).searchParams
@@ -206,6 +208,9 @@
                 this.scope = scope
                 this.turns = []
                 this.chat = this.context = null
+                this.attached = this.fileIds = []
+                this.fileApproval = this.fileProject = false
+                this.partialSources = null
                 this.overlay = this.pending = this.partial = this.draft = this.error = ''
                 this.unfinished = false
                 this.historyTab = 'active'
@@ -251,19 +256,22 @@
                 } catch (e) { this.error = e.message }
                 finally { this.busy = false }
             },
-            pickContext(group = '') {
+            pickContext(group = '', forFiles = false) {
+                this.fileProject = forFiles
                 this.group = group
                 this.filter = ''
                 this.overlay = 'scope'
                 this.$nextTick(() => this.$refs.filter.focus())
             },
             choose(key) {
+                const browse = this.fileProject
                 if (key !== this.scope) {
                     const draft = this.draft
                     this.reset(key)
                     this.draft = draft
                 }
                 this.overlay = ''
+                if (browse) return this.preview(false, true)
                 this.focus()
             },
             more(c) {
@@ -291,28 +299,81 @@
                 } catch(e) { this.error = e.message }
                 finally { this.overlay = ''; this.busy = false }
             },
-            async preview(submit = false) {
+            get visibleFiles() {
+                const query = this.fileFilter.trim().toLowerCase()
+                return (this.context?.catalog?.files || []).filter(file =>
+                    (file.name + ' ' + file.source).toLowerCase().includes(query))
+            },
+            async preview(submit = false, browse = false) {
                 if (this.busy || !this.ready || (submit && (!this.draft.trim() || this.chat?.archived))) return
                 const key = this.scope
+                const question = this.draft.trim()
+                if (browse && !this.scopes[key]?.project && (key !== 'auto' || !question)) {
+                    return this.pickContext('Proyek', true)
+                }
                 if (key === 'auto' && !this.draft.trim()) return
-                if (submit && (!this.review || key === 'general')) return this.send(key)
+                const explicit = /\b(?:berkas|file|lampiran|pdf|xlsx|excel|csv|jpg|jpeg|png|scan|pindai|unggahan)\b/i.test(question)
+                const suggest = key !== 'general' && (explicit || /\b(?:progres|progress|kemajuan|dokumen|bukti|surat|jurnal|lampirkan|mutasi|invoice|faktur|neraca|kontrak|jelasin|rincikan)\b/i.test(question))
+                const ids = this.attached.map(file => file.id)
+                if (submit && (key === 'general' || (!this.review && !suggest && !ids.length))) return this.send(key)
                 this.busy = true
-                this.error = ''
+                this.error = this.fileError = this.fileFilter = ''
+                this.fileApproval = false
+                this.fileQuestion = question
                 try {
                     this.context = await this.request('preview', 'POST', {
-                        scope:key, question:this.draft.trim(), conversation:this.chat?.id || null,
+                        scope:key, question, conversation:this.chat?.id || null,
+                        include_documents:browse || suggest || !!ids.length,
+                        documents:submit && ids.length ? ids : undefined,
                     })
-                    if (submit && !Object.keys(this.context.sources).length) await this.send(key, true)
+                    this.fileIds = ids
+                    if (this.context.attachments?.length) this.overlay = 'confirm'
+                    else if (browse || (submit && suggest && (this.context.catalog?.files.length || explicit))) this.overlay = 'documents'
+                    else if (submit && (!this.review || !Object.keys(this.context.sources).length)) await this.send(key, true)
                     else this.overlay = submit ? 'confirm' : 'sources'
                 } catch(e) { this.error = e.message }
                 finally { this.busy = false }
             },
+            async reviewFiles(without = false) {
+                if (this.busy) return
+                const ids = without ? [] : this.fileIds
+                this.fileError = ''
+                this.fileApproval = false
+                if (!this.fileQuestion) {
+                    this.attached = this.context.catalog.files.filter(file => ids.includes(file.id))
+                    this.overlay = ''
+                    this.focus()
+                    return
+                }
+                this.busy = true
+                try {
+                    if (ids.length || this.context.attachments?.length) {
+                        this.context = await this.request('preview', 'POST', {
+                            scope:this.scope, question:this.fileQuestion, conversation:this.chat?.id || null,
+                            search:this.context.search || undefined, include_documents:true,
+                            documents:ids.length ? ids : undefined,
+                        })
+                    }
+                    this.fileIds = ids
+                    this.attached = this.context.attachments || []
+                    this.overlay = 'confirm'
+                } catch (e) { this.fileError = e.message }
+                finally { this.busy = false }
+            },
             async send(key, reviewed = false) {
                 if (!this.draft.trim() || this.controller || (reviewed && !this.context)) return
+                const files = reviewed && this.context.attachments
+                if (files?.length && (!this.fileApproval || this.draft.trim() !== this.fileQuestion)) return
                 const delivery = reviewed
                     ? {delivery:'review', confirmed:true, fingerprint:this.context.fingerprint, search:this.context.search || undefined}
                     : {delivery:'direct'}
+                if (files?.length) {
+                    delivery.documents = files.map(file => file.id)
+                    delivery.documents_confirmed = true
+                }
+                this.fileApproval = false
                 this.overlay = this.error = this.partial = ''
+                this.partialSources = null
                 this.busy = this.stick = true
                 this.unfinished = false
                 this.pending = this.draft.trim()
@@ -338,6 +399,7 @@
                         for (const line of lines) {
                             if (!line.trim()) continue
                             const event = JSON.parse(line)
+                            if (event.type === 'start') this.partialSources = event.sources
                             if (event.type === 'error') throw new Error('Jawaban belum selesai. Periksa koneksi atau muat ulang percakapan.')
                             if (event.type === 'delta') {
                                 received += event.text
@@ -353,10 +415,12 @@
                                 this.chat = event.chat
                                 this.scope = event.chat.scope
                                 this.context = null
+                                this.attached = this.fileIds = []
                                 this.turns.push(event.turn)
                                 this.history = [event.chat, ...this.history.filter(h => h.id !== event.chat.id)]
                                 if (this.historyTab === 'archive' || !event.chat.pinned) this.historyTab = 'active'
                                 this.partial = this.pending = ''
+                                this.partialSources = null
                                 this.syncUrl()
                                 this.scroll()
                                 return
@@ -396,7 +460,7 @@
             },
             async copy(turn) {
                 try {
-                    await navigator.clipboard.writeText(turn.answer)
+                    await navigator.clipboard.writeText(this.copyAnswer?.(turn.answer, turn.sources) ?? turn.answer)
                     this.copied = turn.id
                     setTimeout(() => { this.copied = null }, 1600)
                 } catch { this.error = 'Tidak dapat menyalin otomatis. Pilih teks jawaban untuk menyalinnya.' }
@@ -447,7 +511,9 @@
                 return rows
             },
             day(iso) {
-                return new Date(iso).toLocaleDateString('id-ID', {day:'numeric',month:'short',year:'numeric'})
+                return new Date(iso).toLocaleDateString('id-ID', {
+                    day:'numeric', month:'short', year:'numeric', timeZone:this.$refs.shell.dataset?.timezone,
+                })
             },
             format(value, sources) {
                 if (!value) return ''

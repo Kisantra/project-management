@@ -108,7 +108,7 @@ final class EvidencePacket
         $fingerprint = hash('sha256', json_encode($version, JSON_THROW_ON_ERROR));
         array_unshift($parts, self::text($case));
 
-        return compact('case', 'manifest', 'sources', 'parts', 'fingerprint');
+        return compact('case', 'manifest', 'sources', 'parts', 'fingerprint') + ['digests' => array_flip($hashes)];
     }
 
     private static function text(array $data): array

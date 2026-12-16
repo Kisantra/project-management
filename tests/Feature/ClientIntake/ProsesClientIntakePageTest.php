@@ -131,6 +131,22 @@ class ProsesClientIntakePageTest extends ClientIntakeTestCase
             ->assertSee('Rp 12.500.000');
     }
 
+    public function test_review_shows_the_source_details_and_active_project_department(): void
+    {
+        $other = Department::create(['name' => 'Departemen proyek']);
+        $this->enterFixtureWorkspace($this->staff, $other);
+        $intake = $this->receive();
+
+        $this->page($intake)
+            ->assertFormSet(['project.department_id' => $other->id])
+            ->assertSee($intake->sent('npwp'))
+            ->assertSee($intake->sent('address'))
+            ->assertSee($intake->sent('contact.name'))
+            ->assertSee($intake->sent('contact.phone'))
+            ->assertActionHasUrl('open_lead', $intake->lead_url)
+            ->assertSeeLivewire(\App\Livewire\Clients\IntakeContractPanel::class);
+    }
+
     public function test_creates_client_project_and_documents_in_one_go(): void
     {
         $this->fakeCm();

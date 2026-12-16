@@ -14,6 +14,8 @@
 @import './project-team.css';
 @import './project-summary.css';
 @import './client-detail.css';
+@import './client-edit.css';
+@import './client-intake-review.css';
 @import './home-dashboard.css';
 @import './calendar.css';
 @import './daily-tasks.css';
@@ -2864,7 +2866,7 @@ select.kis-cf__input {
 .kis-groups,
 .kis-gview,
 .kis-intake,
-.kis-intake-sum,
+.intake-review,
 .kis-intake-alert {
     --tr-ink: rgb(var(--gray-950));
     --tr-ink-2: rgb(var(--gray-700));
@@ -2896,7 +2898,7 @@ select.kis-cf__input {
 .dark .kis-groups,
 .dark .kis-gview,
 .dark .kis-intake,
-.dark .kis-intake-sum,
+.dark .intake-review,
 .dark .kis-intake-alert {
     --tr-ink: white;
     --tr-ink-2: rgb(var(--gray-300));
@@ -4992,84 +4994,8 @@ a.kis-gnew:focus-visible,
     border-radius: 14px;
 }
 
-/* Cek & proses: deal summary */
-.kis-intake-sum {
-    overflow: hidden;
-}
-
-.kis-intake-sum__bar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.75rem 1rem;
-    padding: 1rem 1.25rem;
-}
-
-.kis-intake-sum__who {
-    flex: 1 1 18rem;
-    min-width: 0;
-}
-
-.kis-intake-sum__who b {
-    display: block;
-    font-size: 1.0625rem;
-    font-weight: 800;
-    letter-spacing: -0.015em;
-    color: var(--tr-ink);
-}
-
-.kis-intake-sum__who span {
-    font-size: 0.8125rem;
-    font-weight: 600;
-    color: var(--tr-muted);
-}
-
-.kis-intake-sum__facts {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 1px;
-    margin: 0;
-    border-top: 1px solid var(--tr-line);
-    background: var(--tr-line);
-}
-
-.kis-intake-sum__facts > div {
-    min-width: 0;
-    padding: 0.625rem 1.25rem 0.75rem;
-    background: var(--tr-surface);
-}
-
-.kis-intake-sum__facts dt {
-    font-size: 0.6875rem;
-    font-weight: 800;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: var(--tr-muted);
-}
-
-.kis-intake-sum__facts dd {
-    margin: 0.1875rem 0 0;
-    font-size: 0.875rem;
-    font-weight: 700;
-    color: var(--tr-ink);
-    font-variant-numeric: tabular-nums;
-    overflow-wrap: anywhere;
-}
-
-.kis-intake-sum__facts dd a {
-    color: var(--tr-accent-ink);
-}
-
-.kis-intake-sum__facts dd a:hover {
-    text-decoration: underline;
-}
-
 @media (max-width: 64rem) {
     .kis-intake__strip {
         grid-template-columns: minmax(0, 1fr);
-    }
-
-    .kis-intake-sum__facts {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 }

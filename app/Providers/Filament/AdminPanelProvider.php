@@ -99,7 +99,7 @@ class AdminPanelProvider extends PanelProvider
             )
             ->plugins([
                 FilamentNotificationSoundPlugin::make()
-                    ->soundPath('sounds/notification.mp3') // Custom sound path
+                    ->soundPath('/sounds/notification.mp3')
                     ->volume(0.8) // Volume (0.0 to 1.0)
                     ->showAnimation(true) // Show animation on notification badge
                     ->enabled(true), // Enable/disable the plugin

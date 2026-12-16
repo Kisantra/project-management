@@ -44,6 +44,12 @@ final class ChatFocus
         return (bool) preg_match('/^(?:ada )?(?:berapa(?: banyak| jumlah)?|jumlah|total) (?:proyek|project)(?: saya)?(?: per status| sekarang| saat ini)?[.!? ]*$/iu', trim($question));
     }
 
+    public static function departmentActivity(string $question): bool
+    {
+        return (bool) preg_match('/\b(?:departemen|department|divisi)\b/iu', $question)
+            && preg_match('/\b(?:aktif|aktivitas|keaktifan|sibuk|tersibuk|beban kerja|terbanyak|teraktif)\b/iu', $question);
+    }
+
     /** Empty means use the full project. A nonempty list is limited to those sheets. */
     public static function sheets(string $question, ?TaxConversation $chat): array
     {
@@ -61,7 +67,7 @@ final class ChatFocus
         if (preg_match('/\b(?:semua|seluruh) (?:lembar|kertas kerja|sumber)|lintas lembar/iu', $q)) {
             return [];
         }
-        $overview = preg_match('/\b(?:tenggat|deadline|status proyek|jatuh tempo proyek)\b/u', $q);
+        $overview = preg_match('/\b(?:tenggat|deadline|status proyek|jatuh tempo proyek|progres|progress|kemajuan)\b/u', $q);
         if ($overview) {
             $codes[] = 'overview';
         }

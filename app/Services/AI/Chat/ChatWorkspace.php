@@ -11,6 +11,7 @@ use App\Models\WorkingPaper;
 use App\Services\AI\WorkingPaperContext;
 use App\Services\Projects\ExplanationPaper;
 use App\Support\Access\PathPermission;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
@@ -18,8 +19,12 @@ final class ChatWorkspace
 {
     public readonly int $id;
 
+    public readonly CarbonImmutable $today;
+
     /** @var Collection<int, Project> */
     public readonly Collection $projects;
+
+    private array $projectLabels = [];
 
     /** @var array<string, array{label:string, group:string, project?:int, client?:int, sheet?:string}> */
     public array $options = [
@@ -38,6 +43,7 @@ final class ChatWorkspace
     {
         abort_unless(self::allowed($user), 403);
         $this->id = $user->activeWorkspace()->id;
+        $this->today = today(config('app.timezone'))->toImmutable();
 
         // Only projects this staff member can both read and use with the working-paper assistants.
         $query = Project::readableByStaff($user)->whereHas('client', fn ($q) => $q->where('status', '!=', 'Inactive'));
@@ -47,13 +53,16 @@ final class ChatWorkspace
         }
         $this->projects = $query->with(['client:id,name', 'statusRecord', 'workingPapers' => fn ($q) => $q->where('is_listed', true)
             ->select(['id', 'project_id', 'type', 'index_code', 'tax_year', 'status', 'revision_number', 'lock_version'])])
-            ->orderBy('id')->get(['id', 'client_id', 'department_id', 'status', 'name', 'due_date'])->keyBy('id');
+            ->orderBy('id')->get(['id', 'client_id', 'department_id', 'status', 'name', 'due_date', 'priority', 'pic_id', 'updated_at'])->keyBy('id');
 
         if ($this->projects->isNotEmpty()) {
             $this->options['all'] = ['label' => 'Semua proyek saya', 'group' => 'Portofolio'];
         }
+        $names = $this->projects->countBy('name');
         foreach ($this->projects as $project) {
             $client = $project->client;
+            $this->projectLabels[$project->id] = $names[$project->name] > 1
+                ? $project->name.' · '.$client->name : $project->name;
             $this->options["client:$client->id"] = ['label' => $client->name, 'client' => $client->id, 'group' => 'Klien'];
             $this->options["project:$project->id"] = ['label' => $project->name, 'project' => $project->id,
                 'group' => 'Proyek', 'detail' => $client->name];
@@ -62,6 +71,11 @@ final class ChatWorkspace
                     'project' => $project->id, 'sheet' => $code, 'group' => 'Kertas kerja', 'detail' => $project->name.' · '.$paper->tax_year];
             }
         }
+    }
+
+    public function projectLabel(Project $project): string
+    {
+        return $this->projectLabels[$project->id];
     }
 
     public function selected(string $scope): Collection

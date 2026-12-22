@@ -21,17 +21,31 @@ class WebPushKeys extends Command
             return self::SUCCESS;
         }
 
-        File::ensureDirectoryExists(dirname($path), 0700);
-        $temp = tempnam(dirname($path), 'vapid-');
+        $directory = dirname($path);
+        if (! is_dir($directory)) {
+            File::makeDirectory($directory, 0700, recursive: true, force: true);
+        }
+
+        $temp = is_dir($directory) && is_writable($directory) ? @tempnam($directory, 'vapid-') : false;
         try {
-            File::put($temp, json_encode(VAPID::createVapidKeys(), JSON_THROW_ON_ERROR), true);
-            if (! @link($temp, $path) && ! is_file($path)) {
+            // tempnam can fall back to system temp. Never stage a private key there.
+            if ($temp === false || realpath(dirname($temp)) !== realpath($directory)) {
+                $this->error('Tidak dapat membuat berkas kunci. Periksa izin tulis dan ruang disk direktori WEBPUSH_KEY_FILE.');
+
+                return self::FAILURE;
+            }
+
+            $keys = json_encode(VAPID::createVapidKeys(), JSON_THROW_ON_ERROR);
+            if (@file_put_contents($temp, $keys, LOCK_EX) !== strlen($keys)
+                || (! @link($temp, $path) && ! is_file($path))) {
                 $this->error('Kunci tidak dapat disimpan. Periksa direktori WEBPUSH_KEY_FILE.');
 
                 return self::FAILURE;
             }
         } finally {
-            unlink($temp);
+            if ($temp !== false) {
+                unlink($temp);
+            }
         }
 
         $this->info('Kunci Web Push tersedia. Simpan file ini bersama cadangan rahasia aplikasi.');

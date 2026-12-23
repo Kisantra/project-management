@@ -13,6 +13,7 @@ use App\Observers\DailyTaskSubTaskObserver;
 use App\Observers\ProjectStatusObserver;
 use App\Observers\ProjectStepObserver;
 use App\Observers\TaxReportObserver;
+use App\Support\Ui\PanelUpdates;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Database\Eloquent\Model;
 use Filament\Notifications\Notification;
@@ -81,6 +82,8 @@ class AppServiceProvider extends ServiceProvider
         DatabaseNotifications::trigger('filament.notifications.database-notifications-trigger');
 
         Livewire::addPersistentMiddleware([\App\Http\Middleware\EnsureProjectWorkspace::class, \App\Http\Middleware\AuthorizePanelPath::class]);
+
+        Livewire::listen('request', PanelUpdates::validate(...));
 
         // Project creation forms can stay open in another tab while the user switches workspace.
         Livewire::listen('dehydrate', function ($component, $context) {

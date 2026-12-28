@@ -93,6 +93,7 @@ class AppServiceProvider extends ServiceProvider
         Livewire::addPersistentMiddleware([\App\Http\Middleware\EnsureProjectWorkspace::class, \App\Http\Middleware\AuthorizePanelPath::class]);
 
         Livewire::listen('request', PanelUpdates::validate(...));
+        Livewire::listen('update', PanelUpdates::guardInfolist(...));
 
         // Project creation forms can stay open in another tab while the user switches workspace.
         Livewire::listen('dehydrate', function ($component, $context) {

@@ -51,6 +51,13 @@ class Handler extends ExceptionHandler
      */
     public function register(): void
     {
+        // Livewire offers to reload on 419. Never resume a rejected snapshot.
+        $this->map(function (\Livewire\Mechanisms\HandleComponents\CorruptComponentPayloadException $error) {
+            return request()->routeIs('livewire.update', '*.livewire.update')
+                ? new \Symfony\Component\HttpKernel\Exception\HttpException(419, 'Muat ulang halaman untuk melanjutkan.', $error)
+                : $error;
+        });
+
         $this->reportable(function (Throwable $e) {
             $this->sendErrorWebhook($e);
         });

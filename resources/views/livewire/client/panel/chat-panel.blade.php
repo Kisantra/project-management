@@ -62,6 +62,15 @@
             </div>
         </div>
     @else
+        @if (! config('filament.broadcasting.echo'))
+            <div class="flex shrink-0 items-center justify-between gap-3 border-b border-gray-200 px-4 py-2 text-xs dark:border-gray-800">
+                <span>Pesan baru tidak muncul otomatis.</span>
+                <button type="button" wire:click="$refresh" wire:loading.attr="disabled"
+                        class="shrink-0 font-semibold text-primary-700 hover:underline dark:text-primary-300">
+                    Perbarui pesan
+                </button>
+            </div>
+        @endif
 
         {{-- Compact mode: the floating chat of the client portal (chat.css). --}}
         @if ($compact)

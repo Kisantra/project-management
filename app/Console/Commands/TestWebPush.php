@@ -47,7 +47,7 @@ class TestWebPush extends Command
                 if ($sender->send($device, $message)) {
                     $accepted++;
                 } else {
-                    $this->warn("Perangkat #{$device->id} sudah kedaluwarsa. Aktifkan notifikasi kembali.");
+                    $this->warn("Perangkat #{$device->id} tidak dapat menerima pesan. Aktifkan notifikasi kembali.");
                 }
             } catch (Throwable $e) {
                 $code = $e->getCode();

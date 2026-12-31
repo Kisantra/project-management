@@ -12,7 +12,10 @@ use App\Models\WorkingPaper;
 use App\Services\WebPush\PushSender;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Logout;
+use Illuminate\Encryption\Encrypter;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
@@ -54,14 +57,81 @@ class WorkingPaperPushTest extends TestCase
         return PushDevice::create(['user_id' => $user->id, 'device_key' => (string) Str::uuid(), 'endpoint_hash' => hash('sha256', Str::random()), 'subscription' => []]);
     }
 
+    private function unreadableDevice(User $user): PushDevice
+    {
+        $device = $this->device($user);
+        $otherKey = new Encrypter(Encrypter::generateKey('AES-256-CBC'), 'AES-256-CBC');
+        DB::table('push_devices')->where('id', $device->id)->update([
+            'subscription' => $otherKey->encryptString('{"endpoint":"https://example.test/private"}'),
+        ]);
+
+        return $device->refresh();
+    }
+
+    private function subscription(): array
+    {
+        return ['endpoint' => 'https://fcm.googleapis.com/fcm/send/'.Str::uuid(), 'keys' => [
+            'p256dh' => VAPID::createVapidKeys()['publicKey'], 'auth' => rtrim(strtr(base64_encode(random_bytes(16)), '+/', '-_'), '='),
+        ]];
+    }
+
+    public function test_paper_job_skips_unreadable_subscription_without_removing_devices(): void
+    {
+        Queue::fake();
+        $author = $this->staff();
+        $reviewer = $this->staff();
+        $device = $this->unreadableDevice($reviewer);
+        $other = $this->device($reviewer);
+        $paper = $this->paper($author);
+        Livewire::actingAs($author)->test(ProjectWorkingPaper::class, ['project' => $paper->project, 'sheet' => 'P'])
+            ->call('submit')->assertHasNoErrors();
+        $job = Queue::pushed(SendWorkingPaperPush::class)->firstWhere('deviceId', $device->id);
+        $sender = $this->partialMock(PushSender::class);
+        $sender->shouldReceive('keys')->andReturn(VAPID::createVapidKeys());
+        Log::spy();
+
+        $job->handle($sender);
+
+        Log::shouldHaveReceived('warning')->once()->with('Cannot decrypt Web Push subscription.', ['device_id' => $device->id]);
+        $this->assertSame('submitted', $paper->refresh()->status);
+        $this->assertNotNull($paper->visibleRevision(null));
+        $this->assertSame($device->getRawOriginal('subscription'), $device->fresh()->getRawOriginal('subscription'));
+        Queue::assertPushed(SendWorkingPaperPush::class, fn ($job) => $job->deviceId === $other->id);
+        $this->assertModelExists($other);
+    }
+
+    public function test_device_state_allows_reactivation_when_subscription_is_unreadable(): void
+    {
+        $user = $this->staff();
+        $device = $this->unreadableDevice($user);
+        $this->mock(PushSender::class)->shouldReceive('keys')->andReturn(['publicKey' => 'test']);
+        $this->actingAs($user)->withCredentials()->withCookie(PushDevice::COOKIE, $device->device_key);
+
+        $this->getJson('/notifikasi/perangkat')->assertOk()->assertExactJson(['publicKey' => 'test', 'endpoint' => null]);
+        $this->assertModelExists($device);
+    }
+
+    public function test_only_the_owner_can_replace_an_unreadable_subscription(): void
+    {
+        $user = $this->staff();
+        $device = $this->unreadableDevice($user);
+        $this->mock(PushSender::class)->shouldReceive('keys')->andReturn(['publicKey' => 'test']);
+        $this->withCredentials()->withCookie(PushDevice::COOKIE, $device->device_key);
+        $data = $this->subscription();
+
+        $this->actingAs($this->staff())->putJson('/notifikasi/perangkat', $data)->assertConflict();
+        $this->actingAs($user)->putJson('/notifikasi/perangkat', $data)->assertOk();
+        $this->getJson('/notifikasi/perangkat')->assertJsonPath('endpoint', $data['endpoint']);
+        $this->assertSame($data['keys'], $device->refresh()->subscription['keys']);
+        $this->assertStringNotContainsString($data['endpoint'], $device->getRawOriginal('subscription'));
+    }
+
     public function test_staff_can_subscribe_and_disable_only_this_device(): void
     {
         $user = $this->staff();
         $other = $this->device($user);
         $this->mock(PushSender::class)->shouldReceive('keys')->andReturn(['publicKey' => 'test']);
-        $data = ['endpoint' => 'https://fcm.googleapis.com/fcm/send/'.Str::uuid(), 'keys' => [
-            'p256dh' => VAPID::createVapidKeys()['publicKey'], 'auth' => rtrim(strtr(base64_encode(random_bytes(16)), '+/', '-_'), '='),
-        ]];
+        $data = $this->subscription();
         $this->actingAs($user)->putJson('/notifikasi/perangkat', $data)->assertOk()->assertCookie(PushDevice::COOKIE);
         $device = PushDevice::where('endpoint_hash', hash('sha256', $data['endpoint']))->sole();
         $this->assertSame($data['keys'], $device->subscription['keys']);
@@ -107,7 +177,7 @@ class WorkingPaperPushTest extends TestCase
         });
 
         $this->artisan('webpush:test', ['email' => $user->email])
-            ->expectsOutput("Perangkat #{$expired->id} sudah kedaluwarsa. Aktifkan notifikasi kembali.")
+            ->expectsOutput("Perangkat #{$expired->id} tidak dapat menerima pesan. Aktifkan notifikasi kembali.")
             ->expectsOutput("Perangkat #{$failed->id} gagal dikirim (HTTP 503).")
             ->expectsOutput('Layanan push menerima pesan untuk 1 dari 3 perangkat.')->assertFailed();
     }

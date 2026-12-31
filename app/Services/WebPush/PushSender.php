@@ -17,7 +17,7 @@ class PushSender
         return is_file($path) ? File::json($path, JSON_THROW_ON_ERROR) : [];
     }
 
-    /** True when the push service accepts the message, false for an expired subscription. */
+    /** True on acceptance, false for expired or unreadable subscriptions. */
     public function send(PushDevice $device, array $message): bool
     {
         $keys = $this->keys();
@@ -25,8 +25,13 @@ class PushSender
             throw new RuntimeException('Kunci Web Push belum disiapkan.');
         }
 
+        $subscription = $device->readSubscription();
+        if ($subscription === null) {
+            return false;
+        }
+
         $client = new WebPush(['VAPID' => $keys + ['subject' => config('webpush.subject')]], ['TTL' => 3600], 10, ['allow_redirects' => false]);
-        $report = $client->sendOneNotification(Subscription::create($device->subscription), json_encode($message, JSON_THROW_ON_ERROR));
+        $report = $client->sendOneNotification(Subscription::create($subscription), json_encode($message, JSON_THROW_ON_ERROR));
         if ($report->isSubscriptionExpired()) {
             PushDevice::whereKey($device->id)->where('endpoint_hash', $device->endpoint_hash)->delete();
 

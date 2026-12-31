@@ -27,7 +27,7 @@ class PushDeviceController extends Controller
 
         return response()->json([
             'publicKey' => $sender->keys()['publicKey'] ?? null,
-            'endpoint' => $device?->subscription['endpoint'],
+            'endpoint' => $device?->readSubscription()['endpoint'] ?? null,
         ])->header('Cache-Control', 'private, no-store');
     }
 
@@ -51,7 +51,8 @@ class PushDeviceController extends Controller
         }
 
         $key = $request->cookie(PushDevice::COOKIE) ?? (string) Str::uuid();
-        $device = PushDevice::firstOrNew(['device_key' => $key]);
+        // Avoid decrypting the old value during Eloquent's dirty check when re-registering.
+        $device = PushDevice::select('id', 'user_id', 'device_key')->firstOrNew(['device_key' => $key]);
         abort_if($device->exists && $device->user_id != $request->user()->id, 409);
         try {
             $device->fill([

@@ -1354,7 +1354,7 @@ class ProjectListClickup extends Component implements HasActions, HasForms
                 abort_unless(ProjectResource::canDelete($project), 403);
 
                 $name = $project->name;
-                $project->delete();
+                $project->deleteOrFail();
 
                 Notification::make()
                     ->title("Proyek '{$name}' dihapus")

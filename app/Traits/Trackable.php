@@ -82,7 +82,8 @@ trait Trackable
     protected function getProjectId(): ?int
     {
         if ($this instanceof \App\Models\Project) {
-            return $this->getKey();
+            // After deletion, actionable_id keeps the audit identity but the foreign key must be null.
+            return $this->exists ? $this->getKey() : null;
         }
 
         // Special handling untuk SubmittedDocument

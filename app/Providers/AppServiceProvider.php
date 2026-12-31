@@ -13,6 +13,7 @@ use App\Observers\DailyTaskSubTaskObserver;
 use App\Observers\ProjectStatusObserver;
 use App\Observers\ProjectStepObserver;
 use App\Observers\TaxReportObserver;
+use App\Support\Ui\PanelUpdates;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Database\Eloquent\Model;
 use Filament\Notifications\Notification;
@@ -29,6 +30,9 @@ use Livewire\Livewire;
 use Illuminate\Support\Facades\Gate;
 use App\Support\Access\PathPermission;
 use App\Support\Ui\ContentVersionedJs;
+use Composer\InstalledVersions;
+use Illuminate\Support\Facades\View;
+use Illuminate\View\View as BladeView;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -80,7 +84,16 @@ class AppServiceProvider extends ServiceProvider
 
         DatabaseNotifications::trigger('filament.notifications.database-notifications-trigger');
 
+        // A stale published copy on the server can break every Livewire toast.
+        // Use the installed template for this view only, including saved notifications.
+        View::creator('filament-notifications::notification', static function (BladeView $view): void {
+            $view->setPath(InstalledVersions::getInstallPath('filament/notifications').'/resources/views/notification.blade.php');
+        });
+
         Livewire::addPersistentMiddleware([\App\Http\Middleware\EnsureProjectWorkspace::class, \App\Http\Middleware\AuthorizePanelPath::class]);
+
+        Livewire::listen('request', PanelUpdates::validate(...));
+        Livewire::listen('update', PanelUpdates::guardInfolist(...));
 
         // Project creation forms can stay open in another tab while the user switches workspace.
         Livewire::listen('dehydrate', function ($component, $context) {

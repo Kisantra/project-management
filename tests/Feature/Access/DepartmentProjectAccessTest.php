@@ -11,6 +11,8 @@ use App\Models\Client;
 use App\Models\Department;
 use App\Models\Project;
 use App\Models\User;
+use App\Models\UserActivity;
+use Illuminate\Support\Facades\Event;
 use Livewire\Livewire;
 
 class DepartmentProjectAccessTest extends AccessTestCase
@@ -150,6 +152,56 @@ class DepartmentProjectAccessTest extends AccessTestCase
         $this->getJson('/api/v1/activities/'.$events[$shared->id]->id)->assertOk();
     }
 
+    public function test_confirming_project_deletion_keeps_the_audit_subject_without_a_dangling_project_link(): void
+    {
+        $department = Department::where('workspace_key', 'tax_audit')->sole();
+        $staff = $this->colleague($department);
+        $this->actingAs($staff);
+        $project = $this->project($department);
+        $project->update(['status' => 'in_progress']);
+        $prior = UserActivity::where('action', 'project_status_changed')->where('project_id', $project->id)->sole();
+
+        Livewire::test(ProjectListClickup::class)
+            ->mountAction('deleteProject', ['project' => $project->id])
+            ->assertSee('Ya, Hapus')
+            ->callMountedAction()
+            ->assertHasNoErrors()
+            ->assertDontSee($project->name);
+
+        $this->assertModelMissing($project);
+        $this->assertNull($prior->refresh()->project_id);
+        $deletion = $project->userActivities()->where('action', 'project_deleted')->sole();
+        $this->assertNull($deletion->project_id);
+        $this->assertEquals($project->client_id, $deletion->client_id);
+        $this->assertEquals($staff->id, $deletion->user_id);
+        $this->assertSame("Proyek '{$project->name}' telah dihapus oleh {$staff->name}", $deletion->description);
+        $this->assertFalse(UserActivity::visibleTo($staff)->whereKey($deletion)->exists());
+    }
+
+    public function test_project_list_rolls_back_deletion_if_the_activity_cannot_be_written(): void
+    {
+        $department = Department::where('workspace_key', 'tax_audit')->sole();
+        $this->actingAs($this->colleague($department));
+        $project = $this->project($department);
+        $this->withoutExceptionHandling();
+        Event::listen('eloquent.creating: '.UserActivity::class, function (UserActivity $activity) {
+            if ($activity->action === 'project_deleted') {
+                throw new \RuntimeException('Activity unavailable');
+            }
+        });
+
+        try {
+            Livewire::test(ProjectListClickup::class)
+                ->callAction('deleteProject', arguments: ['project' => $project->id]);
+            $this->fail('Expected the audit failure to reach the caller.');
+        } catch (\RuntimeException $e) {
+            $this->assertSame('Activity unavailable', $e->getMessage());
+        }
+
+        $this->assertModelExists($project);
+        $this->assertFalse($project->userActivities()->where('action', 'project_deleted')->exists());
+    }
+
     public function test_read_only_view_leaves_document_status_untouched_and_cannot_modify_project(): void
     {
         $department = Department::create(['name' => 'Pajak baca']);
@@ -164,6 +216,10 @@ class DepartmentProjectAccessTest extends AccessTestCase
         $this->assertFalse(ProjectResource::canEdit($project));
         Livewire::test(ProjectListClickup::class)->call('updatePriority', $project->id, 'urgent')->assertForbidden();
         $this->assertSame('normal', $project->fresh()->priority);
+        Livewire::test(ProjectListClickup::class)
+            ->mountAction('deleteProject', ['project' => $project->id])
+            ->call('callMountedAction')->assertForbidden();
+        $this->assertModelExists($project);
     }
 
     public function test_staff_project_forms_keep_the_owner_and_super_admin_can_transfer_it(): void

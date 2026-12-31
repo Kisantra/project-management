@@ -38,7 +38,7 @@ class GlobalDocumentModal extends Component implements HasForms
     public ?int $editingCommentId = null;
 
     // Document Preview Properties
-    public $previewingDocument = null;
+    public ?SubmittedDocument $previewingDocument = null;
     public $previewUrl = null;
     public $isPreviewModalOpen = false;
 
@@ -429,6 +429,12 @@ class GlobalDocumentModal extends Component implements HasForms
             ->title('Comment deleted')
             ->success()
             ->send();
+    }
+
+    public function updatingPreviewingDocument(): void
+    {
+        // Only the modal's actions may select a submission after checking its parent document.
+        abort(422, 'Pilih berkas melalui daftar dokumen.');
     }
 
     public function viewDocument(SubmittedDocument $submission): void

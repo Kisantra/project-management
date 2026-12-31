@@ -29,6 +29,9 @@ use Livewire\Livewire;
 use Illuminate\Support\Facades\Gate;
 use App\Support\Access\PathPermission;
 use App\Support\Ui\ContentVersionedJs;
+use Composer\InstalledVersions;
+use Illuminate\Support\Facades\View;
+use Illuminate\View\View as BladeView;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -79,6 +82,12 @@ class AppServiceProvider extends ServiceProvider
         // DailyTaskSubTask::observe(DailyTaskSubTaskObserver::class);
 
         DatabaseNotifications::trigger('filament.notifications.database-notifications-trigger');
+
+        // A stale published copy on the server can break every Livewire toast.
+        // Use the installed template for this view only, including saved notifications.
+        View::creator('filament-notifications::notification', static function (BladeView $view): void {
+            $view->setPath(InstalledVersions::getInstallPath('filament/notifications').'/resources/views/notification.blade.php');
+        });
 
         Livewire::addPersistentMiddleware([\App\Http\Middleware\EnsureProjectWorkspace::class, \App\Http\Middleware\AuthorizePanelPath::class]);
 

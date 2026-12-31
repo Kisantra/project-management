@@ -20,12 +20,15 @@ use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\Widgets;
 use CharrafiMed\GlobalSearchModal\Customization\Position;
+use Composer\InstalledVersions;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Session\Middleware\StartSession;
+use Illuminate\View\Factory;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
+use Illuminate\View\View;
 use Kisantra\Watchpost\Http\InjectBrowserScript;
 use CharrafiMed\GlobalSearchModal\GlobalSearchModalPlugin;
 use Devonab\FilamentEasyFooter\EasyFooterPlugin;
@@ -42,6 +45,17 @@ use Moataz01\FilamentNotificationSound\FilamentNotificationSoundPlugin;
 
 class AdminPanelProvider extends PanelProvider
 {
+    public function boot(Factory $views): void
+    {
+        // The top bar mounts this Livewire component on every staff page.
+        // A published copy without an HTML root breaks the entire page.
+        $views->creator('filament-panels::components.global-search.index', static function (View $view): void {
+            if (filament()->getCurrentPanel()?->getId() === 'admin') {
+                $view->setPath(InstalledVersions::getInstallPath('filament/filament').'/resources/views/components/global-search/index.blade.php');
+            }
+        });
+    }
+
     public function panel(Panel $panel): Panel
     {
         return $panel
